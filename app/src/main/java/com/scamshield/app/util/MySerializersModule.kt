@@ -37,10 +37,3 @@ val MyJson = Json {
     serializersModule = myModule
     ignoreUnknownKeys = true
 }
-
-val PermissiveJson = Json {
-    serializersModule = myModule
-    ignoreUnknownKeys = true
-    isLenient = true
-    coerceInputValues = true
-}

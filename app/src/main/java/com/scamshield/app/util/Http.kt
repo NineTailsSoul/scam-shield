@@ -7,12 +7,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.scamshield.app.BuildConfig
-
-const val HTTP_GET = 0
-const val HTTP_POST = 1
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+
+const val HTTP_GET = 0
+const val HTTP_POST = 1
 
 
 data class HttpResult(
