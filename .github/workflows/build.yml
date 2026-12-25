@@ -23,11 +23,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Decode debug keystore
-        if: ${{ secrets.ANDROID_SIGNING_KEY != '' }}
         env:
           ENCODED_KEYSTORE: ${{ secrets.ANDROID_SIGNING_KEY }}
         run: |
-          echo "$ENCODED_KEYSTORE" | base64 -d > keystore.jks
+          if [ -n "$ENCODED_KEYSTORE" ]; then
+            echo "$ENCODED_KEYSTORE" | base64 -d > keystore.jks
+          fi
 
       - name: Build Debug APK
         env:
