@@ -1,0 +1,168 @@
+package com.scamshield.app.ui.crash
+
+import android.annotation.SuppressLint
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import com.scamshield.app.BuildConfig
+import com.scamshield.app.G
+import com.scamshield.app.R
+import com.scamshield.app.db.CallTable
+import com.scamshield.app.ui.M
+import com.scamshield.app.ui.setting.misc.REPO
+import com.scamshield.app.ui.theme.AppTheme
+import com.scamshield.app.ui.widgets.ColumnSpaced
+import com.scamshield.app.ui.widgets.GreyText
+import com.scamshield.app.ui.widgets.HtmlText
+import com.scamshield.app.ui.widgets.NormalColumnScrollbar
+import com.scamshield.app.ui.widgets.PopupDialog
+import com.scamshield.app.ui.widgets.Str
+import com.scamshield.app.ui.widgets.StrInputBox
+import com.scamshield.app.ui.widgets.StrokeButton
+import com.scamshield.app.util.Clipboard
+
+class CrashReportActivity : ComponentActivity() {
+
+
+    @SuppressLint("SetTextI18n")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+
+        val ctx = this
+
+        setContent {
+            val C = G.palette
+
+            AppTheme {
+                Scaffold(
+                    modifier = M
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) { innerPadding ->
+                    val scrollState = rememberScrollState()
+
+                    NormalColumnScrollbar(scrollState) {
+                        ColumnSpaced (
+                            space = 16,
+                            modifier = M
+                                .padding(innerPadding)
+                                .padding(16.dp)
+                                .verticalScroll(scrollState),
+                        ) {
+                            // Get the error message from the intent
+                            val stackTrace by remember {
+                                val stackTrace = intent.getStringExtra("stackTrace")
+
+                                mutableStateOf(
+                                    "android code: ${Build.VERSION.SDK_INT}\n" +
+                                            "app version: ${BuildConfig.VERSION_NAME}\n" +
+                                            "$stackTrace"
+                                )
+                            }
+
+                            var isKnownIssue by remember { mutableStateOf(false) }
+
+                            var promptStr by remember(stackTrace) {
+                                val knownIssueLink = when {
+                                    "layouts are not part of the same hierarchy" in stackTrace -> "$REPO/issues/502"
+                                    else -> null
+                                }
+                                isKnownIssue = knownIssueLink != null
+
+                                mutableStateOf(
+                                    if (isKnownIssue) {
+                                        ctx.getString(R.string.known_android_issue).format(knownIssueLink, knownIssueLink)
+                                    } else {
+                                        ctx.getString(R.string.crash_title)
+                                    }
+                                )
+                            }
+
+                            HtmlText(
+                                html = promptStr,
+                                color = C.error
+                            )
+
+                            StrInputBox(
+                                text = stackTrace,
+                                maxLines = 20,
+                                onValueChange = {}
+                            )
+
+                            if (!isKnownIssue) {
+                                Row(
+                                    modifier = M.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        space = 10.dp,
+                                        alignment = Alignment.End
+                                    )
+                                ) {
+                                    StrokeButton(label = Str(R.string.copy), color = C.teal200) {
+                                        Clipboard.copy(ctx, stackTrace)
+                                    }
+
+                                    val uriHandler = LocalUriHandler.current
+                                    StrokeButton(
+                                        label = Str(R.string.report_bug),
+                                        color = C.infoBlue,
+                                    ) {
+                                        uriHandler.openUri("$REPO/issues")
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(thickness = 1.dp, color = G.palette.disabled, modifier = M.padding(vertical = 8.dp))
+
+                            // Clear History
+                            val clearTrigger = remember { mutableStateOf(false) }
+                            PopupDialog(
+                                clearTrigger,
+                                buttons = {
+                                    StrokeButton(Str(R.string.delete), color = C.error) {
+
+                                        // Clear Call history
+                                        CallTable().clearAll(ctx)
+
+                                        clearTrigger.value = false
+                                    }
+                                }
+                            ) {
+                                GreyText(Str(R.string.confirm_to_delete))
+                            }
+                            HtmlText(Str(R.string.tip_clear_history))
+                            Row(
+                                modifier = M.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                StrokeButton(label = Str(R.string.clear_history), color = C.error) {
+                                    clearTrigger.value = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

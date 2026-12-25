@@ -14,38 +14,36 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            if (!ksPassword.isNullOrEmpty()) {
+                storeFile = file("../keystore.jks")
+                storePassword = ksPassword
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            }
+        }
         create("release") {
             enableV2Signing = false
             enableV3Signing = true
 
-            storeFile = file("../../keystore.jks")
+            storeFile = file("../keystore.jks")
             storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
             keyAlias = System.getenv("ANDROID_KEY_ALIAS")
         }
     }
-    namespace = "spam.blocker"
+    namespace = "com.scamshield.app"
     compileSdk = 37
 
     defaultConfig {
+        applicationId = "com.scamshield.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 521
-        versionName = "5.21"
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    flavorDimensions += "market"
-    productFlavors {
-        create("fdroid") {
-            dimension = "market"
-            applicationId = "spam.blocker"
-        }
-        create("googleplay") {
-            dimension = "market"
-            applicationId = "spam.blocker.googleplay"
-        }
     }
 
     buildTypes {

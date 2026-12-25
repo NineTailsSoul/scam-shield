@@ -24,5 +24,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SpamBlocker"
+rootProject.name = "ScamShield"
 include(":app")

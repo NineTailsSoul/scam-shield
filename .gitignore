@@ -4,9 +4,12 @@
 .vscode/
 .kotlin/
 *.db
+*.jks
+*.keystore
+*.apk
+keystore-b64.txt
 build/
 app/release/
 app/debug/
-auto_translate/go.sum
 local.properties
-auto_translate/.vscode/
+.apk_download/
