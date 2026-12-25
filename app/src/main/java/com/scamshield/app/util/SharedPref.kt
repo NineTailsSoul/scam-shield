@@ -185,6 +185,7 @@ class spf { // for namespace only
         var isGloballyEnabled by bool("globally_enable")
         var isCollapsed by bool("global_enable_collapsed", true)
         var isCallEnabled by bool("call_enable")
+        var isAudioTestAutoStart by bool("audio_test_auto_start", false)
         var isSmsEnabled by bool("sms_enable")
         var isMmsEnabled by bool("mms_enable")
 

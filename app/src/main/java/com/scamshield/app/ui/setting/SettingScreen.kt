@@ -67,6 +67,7 @@ import com.scamshield.app.ui.widgets.RowVCenter
 import com.scamshield.app.ui.widgets.RowVCenterSpaced
 import com.scamshield.app.ui.widgets.Section
 import com.scamshield.app.ui.widgets.Str
+import com.scamshield.app.ui.widgets.StrokeButton
 import com.scamshield.app.util.Lambda
 import com.scamshield.app.util.Util.isFreshInstall
 import com.scamshield.app.util.spf
@@ -80,6 +81,9 @@ fun SettingScreen() {
 
     val testingTrigger = rememberSaveable { mutableStateOf(false) }
     TestDialog(testingTrigger)
+
+    val audioDebugTrigger = rememberSaveable { mutableStateOf(false) }
+    AudioDebugDialog(audioDebugTrigger)
 
     val scrollState = rememberScrollState()
     val bottomReached by remember {
@@ -119,6 +123,15 @@ fun SettingScreen() {
                     .verticalScroll(scrollState)
                     .padding(top = 8.dp)
             ) {
+                SettingRow(modifier = M.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    StrokeButton(
+                        label = "Audio Test (Phase 2)",
+                        color = C.teal200,
+                    ) {
+                        audioDebugTrigger.value = true
+                    }
+                }
+
                 GloballyEnabled()
 
                 Section(

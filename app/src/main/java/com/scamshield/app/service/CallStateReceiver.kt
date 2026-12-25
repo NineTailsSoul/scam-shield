@@ -9,7 +9,9 @@ import android.os.Handler
 import android.os.Looper
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
+import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.ui.widgets.FloatingWindow
+import com.scamshield.app.util.Permission
 import com.scamshield.app.util.Util
 import com.scamshield.app.util.logi
 import com.scamshield.app.util.spf
@@ -63,6 +65,7 @@ class CallStateReceiver : BroadcastReceiver() {
                 // This is triggered when a call is answered(in call)
                 TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                     logi("IN CALL")
+                    AudioTestState.setInCall(true)
 
                     // 1. Dismiss the Caller ID window
                     if (spf.CallerID(ctx).isEnabled) {
@@ -79,6 +82,15 @@ class CallStateReceiver : BroadcastReceiver() {
                         handler.postDelayed({
                             endCall(ctx)
                         }, delay)
+                    } else if (spf.Global(ctx).isAudioTestAutoStart && Permission.recordAudio.isGranted) {
+                        try {
+                            CallAudioService.startAudio(
+                                ctx,
+                                mode = AudioTestState.selectedMode.value,
+                                speakerOn = true
+                            )
+                        } catch (_: Exception) {
+                        }
                     }
                 }
 
@@ -86,6 +98,11 @@ class CallStateReceiver : BroadcastReceiver() {
                 TelephonyManager.EXTRA_STATE_IDLE -> {
 //                    val currNumber = extractNumber(intent)
                     logi("IDLE")
+                    AudioTestState.setInCall(false)
+                    try {
+                        CallAudioService.stop(ctx)
+                    } catch (_: Exception) {
+                    }
 
                     // 1. Dismiss the Caller ID window
                     if (spf.CallerID(ctx).isEnabled) {

@@ -38,6 +38,7 @@ import com.scamshield.app.util.PermissionType.CallScreening
 import com.scamshield.app.util.PermissionType.Contacts
 import com.scamshield.app.util.PermissionType.PhoneState
 import com.scamshield.app.util.PermissionType.ReadPhoneNumber
+import com.scamshield.app.util.PermissionType.RecordAudio
 import com.scamshield.app.util.PermissionType.ScheduleAlarm
 import com.scamshield.app.util.PermissionType.ShowOverlay
 
@@ -81,6 +82,7 @@ object PermissionType {
     class CallLog: Regular(Manifest.permission.READ_CALL_LOG, R.string.perm_call_logs)
     class PhoneState: Regular(Manifest.permission.READ_PHONE_STATE, R.string.perm_phone_state)
     class ReadPhoneNumber: Regular(Manifest.permission.READ_PHONE_NUMBERS, R.string.perm_read_phone_number)
+    class RecordAudio: Regular(Manifest.permission.RECORD_AUDIO, R.string.perm_record_audio)
 
 
     // Storage Access Framework (SAF) directory chooser
@@ -277,6 +279,7 @@ object Permission {
     val callLog = CallLog()
     val phoneState = PhoneState()
     val readPhoneNumber = ReadPhoneNumber()
+    val recordAudio = RecordAudio()
     val showOverlay = ShowOverlay()
     val scheduleAlarm = ScheduleAlarm()
 
@@ -288,6 +291,7 @@ object Permission {
             callLog,
             phoneState,
             readPhoneNumber,
+            recordAudio,
             showOverlay,
             scheduleAlarm
         )
