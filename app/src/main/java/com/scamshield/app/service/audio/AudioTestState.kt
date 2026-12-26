@@ -45,6 +45,9 @@ object AudioTestState {
     private val _selectedMode = MutableStateFlow(AudioSourceMode.AUTO)
     val selectedMode: StateFlow<AudioSourceMode> = _selectedMode.asStateFlow()
 
+    private val _rootMode = MutableStateFlow(false)
+    val rootMode: StateFlow<Boolean> = _rootMode.asStateFlow()
+
     fun setListening(listening: Boolean) { _isListening.value = listening }
     fun setTranscriptMode(enabled: Boolean) { _isTranscriptMode.value = enabled }
     fun setActiveSource(source: String) { _activeSource.value = source }
@@ -55,6 +58,7 @@ object AudioTestState {
     fun setInCall(inCall: Boolean) { _inCall.value = inCall }
     fun setAccessibilityEnabled(enabled: Boolean) { _accessibilityEnabled.value = enabled }
     fun setSelectedMode(mode: AudioSourceMode) { _selectedMode.value = mode }
+    fun setRootMode(enabled: Boolean) { _rootMode.value = enabled }
 
     fun resetAudio() {
         _isListening.value = false

@@ -3,6 +3,10 @@ package com.scamshield.app
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.appCheck
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.scamshield.app.ui.crash.CrashReportActivity
 import com.scamshield.app.ui.history.reScheduleHistoryCleanup
 import com.scamshield.app.ui.setting.quick.reScheduleSpamDBCleanup
@@ -16,6 +20,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        initFirebase()
         listenToConfigImport()
         listenToNewCall()
         listenToHistoryCleanup()
@@ -23,6 +28,18 @@ class App : Application() {
         Permission.init(this)
         Notification.ensureBuiltInChannels(this)
         G.initialize(this)
+    }
+
+    private fun initFirebase() {
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            Firebase.appCheck.installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+        } catch (_: Exception) {
+        }
     }
 
     override fun attachBaseContext(base: Context) {

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    id("com.google.gms.google-services")
     kotlin("plugin.serialization") version "1.9.24"
 }
 
@@ -115,6 +116,13 @@ dependencies {
     // jetbrains kotlinx
     implementation(libs.serialization.json) // for backup/restore json serialization
     implementation(libs.androidx.work.runtime.ktx) // for WorkManager
+
+    // Firebase (BoM)
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-ai")
+    implementation("com.google.firebase:firebase-appcheck-debug")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
 
     // jetpack compose
     implementation(platform(libs.compose.bom)) // auto compose version control

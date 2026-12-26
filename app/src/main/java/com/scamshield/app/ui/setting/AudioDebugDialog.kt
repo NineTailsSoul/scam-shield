@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scamshield.app.G
 import com.scamshield.app.service.CallAccessibilityService
 import com.scamshield.app.service.CallAudioService
+import com.scamshield.app.service.ai.ScamAnalyzerState
+import com.scamshield.app.service.ai.ScamRiskLevel
 import com.scamshield.app.service.audio.AudioSourceMode
 import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.ui.M
@@ -53,18 +56,18 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
     val C = G.palette
 
     val isListening by AudioTestState.isListening.collectAsState()
-    val isTranscriptMode by AudioTestState.isTranscriptMode.collectAsState()
     val activeSource by AudioTestState.activeSource.collectAsState()
     val soundLevel by AudioTestState.soundLevel.collectAsState()
-    val liveTranscript by AudioTestState.liveTranscript.collectAsState()
     val statusMessage by AudioTestState.statusMessage.collectAsState()
     val speakerOn by AudioTestState.speakerOn.collectAsState()
     val selectedMode by AudioTestState.selectedMode.collectAsState()
+    val assessment by ScamAnalyzerState.assessment.collectAsState()
 
     var micGranted by remember { mutableStateOf(Permission.recordAudio.isGranted) }
     var phoneStateGranted by remember { mutableStateOf(Permission.phoneState.isGranted) }
     var a11yEnabled by remember { mutableStateOf(CallAccessibilityService.isEnabled(ctx)) }
     var autoStartOnCall by remember { mutableStateOf(spf.Global(ctx).isAudioTestAutoStart) }
+    var rootMode by remember { mutableStateOf(spf.Global(ctx).isRootMode) }
 
     LifecycleResumeEffect(Unit) {
         micGranted = Permission.recordAudio.check(ctx)
@@ -82,7 +85,7 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
         popupSize = PopupSize(maxWidthPercentage = 0.94f, minWidthDp = 320, maxWidthDp = 600),
         title = {
             Text(
-                text = "Phase 2: Call Audio Test",
+                text = "Audio & Live AI Test",
                 color = C.infoBlue,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -90,7 +93,6 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
         },
         content = {
             ColumnSpaced(12) {
-                // 1. Setup status
                 RowVCenterSpaced(8) {
                     StrokeButton(
                         label = if (micGranted) "Mic: OK" else "Grant Mic",
@@ -123,13 +125,12 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
                     }
                 }
 
-                // Auto-start during call
                 Row(
                     modifier = M.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Auto-listen on call pickup (speaker ON)",
+                        text = "Auto-protect on call pickup",
                         color = C.textGrey,
                         fontSize = 14.sp,
                         modifier = M.weight(1f).padding(end = 8.dp)
@@ -155,9 +156,25 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
                     }
                 }
 
-                // 2. Audio source mode selector
+                Row(
+                    modifier = M.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Root Mode (internal call audio, no speaker)",
+                        color = C.textGrey,
+                        fontSize = 14.sp,
+                        modifier = M.weight(1f).padding(end = 8.dp)
+                    )
+                    SwitchBox(checked = rootMode) { checked ->
+                        spf.Global(ctx).isRootMode = checked
+                        rootMode = checked
+                        AudioTestState.setRootMode(checked)
+                    }
+                }
+
                 Text(
-                    text = "Audio Source:",
+                    text = "Mic Fallback Source:",
                     color = C.infoBlue,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
@@ -175,14 +192,10 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
                             color = if (isSel) C.teal200 else C.disabled,
                         ) {
                             AudioTestState.setSelectedMode(mode)
-                            if (isListening && !isTranscriptMode) {
-                                CallAudioService.startAudio(ctx, mode, speakerOn = speakerOn)
-                            }
                         }
                     }
                 }
 
-                // 3. Sound level bar
                 ColumnSpaced(4) {
                     Row(
                         modifier = M.fillMaxWidth(),
@@ -224,47 +237,69 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
                     GreyText("Status: $statusMessage")
                 }
 
-                // 4. Live transcript box (RAM only, never saved)
+                // Live AI Assessment Card (BLUE / RED / GREY)
+                val riskColor = when (assessment.risk) {
+                    ScamRiskLevel.LOW -> Color(0xFF1E88E5)
+                    ScamRiskLevel.HIGH -> Color(0xFFE53935)
+                    ScamRiskLevel.UNKNOWN -> Color(0xFF757575)
+                }
                 Column(
                     modifier = M
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(C.disabled.copy(alpha = 0.15f))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(riskColor.copy(alpha = 0.2f))
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = "Live Transcript (RAM only):",
-                        color = C.infoBlue,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        text = assessment.label,
+                        color = riskColor,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = M.height(4.dp))
                     Text(
-                        text = liveTranscript.ifBlank { "Tap 'Live Transcript' below and speak, or test during a call on speaker." },
+                        text = assessment.reason,
                         color = C.textGrey,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                     )
+                    if (assessment.questionToAsk.isNotBlank()) {
+                        Spacer(modifier = M.height(6.dp))
+                        Text(
+                            text = "Ask them: ${assessment.questionToAsk}",
+                            color = C.infoBlue,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    assessment.warningBanner?.let { warn ->
+                        Spacer(modifier = M.height(6.dp))
+                        Text(
+                            text = warn,
+                            color = Color(0xFFE53935),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
-                // 5. Controls
                 RowVCenterSpaced(8) {
                     StrokeButton(
-                        label = "Mic Level",
+                        label = "Mic Only",
                         color = C.teal200,
                     ) {
                         G.permissionChain.ask(ctx, listOf(PermissionWrapper(Permission.recordAudio))) { ok ->
                             if (ok) {
-                                CallAudioService.startAudio(ctx, selectedMode, speakerOn = true)
+                                CallAudioService.startAudio(ctx, selectedMode, speakerOn = !rootMode, rootMode = rootMode)
                             }
                         }
                     }
                     StrokeButton(
-                        label = "Live Transcript",
+                        label = "Live AI",
                         color = C.infoBlue,
                     ) {
                         G.permissionChain.ask(ctx, listOf(PermissionWrapper(Permission.recordAudio))) { ok ->
                             if (ok) {
-                                CallAudioService.startTranscript(ctx, speakerOn = true)
+                                CallAudioService.startAiProtection(ctx, selectedMode, rootMode = rootMode)
                             }
                         }
                     }
@@ -278,7 +313,7 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
                     }
                 }
 
-                if (isListening) {
+                if (isListening && !rootMode) {
                     StrokeButton(
                         label = if (speakerOn) "Speaker: ON (tap to turn OFF)" else "Speaker: OFF (tap to turn ON)",
                         color = if (speakerOn) C.success else C.warning,

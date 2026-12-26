@@ -13,3 +13,6 @@ app/release/
 app/debug/
 local.properties
 .apk_download/
+*.zip
+app/google-services.json
+google-services.json

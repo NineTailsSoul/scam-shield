@@ -11,56 +11,66 @@ import android.content.pm.ServiceInfo
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
-import android.os.Bundle
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.scamshield.app.R
+import com.scamshield.app.service.ai.GeminiLiveAnalyzer
 import com.scamshield.app.service.audio.AudioCaptureManager
 import com.scamshield.app.service.audio.AudioSourceMode
 import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.ui.main.MainActivity
+import com.scamshield.app.util.spf
 
 class CallAudioService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val captureManager = AudioCaptureManager()
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var transcriptActive = false
+    private val geminiAnalyzer = GeminiLiveAnalyzer()
+    private var speakerRetryJob: Job? = null
 
     companion object {
         private const val CHANNEL_ID = "scam_shield_call_audio"
         private const val NOTIF_ID = 9401
 
         const val ACTION_START_AUDIO = "com.scamshield.app.action.START_AUDIO"
-        const val ACTION_START_TRANSCRIPT = "com.scamshield.app.action.START_TRANSCRIPT"
+        const val ACTION_START_AI = "com.scamshield.app.action.START_AI"
         const val ACTION_STOP_AUDIO = "com.scamshield.app.action.STOP_AUDIO"
         const val ACTION_SET_SPEAKER = "com.scamshield.app.action.SET_SPEAKER"
         const val EXTRA_SOURCE_MODE = "source_mode"
         const val EXTRA_SPEAKER_ON = "speaker_on"
+        const val EXTRA_ROOT_MODE = "root_mode"
 
-        fun startAudio(ctx: Context, mode: AudioSourceMode = AudioSourceMode.AUTO, speakerOn: Boolean = true) {
+        fun startAudio(
+            ctx: Context,
+            mode: AudioSourceMode = AudioSourceMode.AUTO,
+            speakerOn: Boolean = true,
+            rootMode: Boolean = spf.Global(ctx).isRootMode,
+        ) {
             val intent = Intent(ctx, CallAudioService::class.java).apply {
                 action = ACTION_START_AUDIO
                 putExtra(EXTRA_SOURCE_MODE, mode.name)
                 putExtra(EXTRA_SPEAKER_ON, speakerOn)
+                putExtra(EXTRA_ROOT_MODE, rootMode)
             }
             ctx.startForegroundService(intent)
         }
 
-        fun startTranscript(ctx: Context, speakerOn: Boolean = true) {
+        fun startAiProtection(
+            ctx: Context,
+            mode: AudioSourceMode = AudioSourceMode.AUTO,
+            rootMode: Boolean = spf.Global(ctx).isRootMode,
+        ) {
             val intent = Intent(ctx, CallAudioService::class.java).apply {
-                action = ACTION_START_TRANSCRIPT
-                putExtra(EXTRA_SPEAKER_ON, speakerOn)
+                action = ACTION_START_AI
+                putExtra(EXTRA_SOURCE_MODE, mode.name)
+                putExtra(EXTRA_ROOT_MODE, rootMode)
             }
             ctx.startForegroundService(intent)
         }
@@ -94,21 +104,50 @@ class CallAudioService : Service() {
                 startAsForeground()
                 val modeName = intent.getStringExtra(EXTRA_SOURCE_MODE)
                 val mode = AudioSourceMode.entries.firstOrNull { it.name == modeName } ?: AudioSourceMode.AUTO
+                val rootMode = intent.getBooleanExtra(EXTRA_ROOT_MODE, false)
+                val speaker = intent.getBooleanExtra(EXTRA_SPEAKER_ON, !rootMode)
+
                 AudioTestState.setSelectedMode(mode)
-                val speaker = intent.getBooleanExtra(EXTRA_SPEAKER_ON, true)
-                setSpeakerphone(speaker)
-                stopSpeechRecognizer()
-                AudioTestState.setTranscriptMode(false)
-                captureManager.start(serviceScope, mode)
+                AudioTestState.setRootMode(rootMode)
+
+                if (speaker && !rootMode) {
+                    enableSpeakerWithRetry()
+                } else {
+                    setSpeakerphone(false)
+                }
+
+                captureManager.onAudioChunk = null
+                captureManager.onFallbackToSpeaker = {
+                    enableSpeakerWithRetry()
+                }
+                captureManager.start(serviceScope, mode, rootMode = rootMode)
             }
-            ACTION_START_TRANSCRIPT -> {
+            ACTION_START_AI -> {
                 startAsForeground()
-                val speaker = intent.getBooleanExtra(EXTRA_SPEAKER_ON, true)
-                setSpeakerphone(speaker)
-                captureManager.stop()
-                startSpeechRecognizer()
+                val modeName = intent.getStringExtra(EXTRA_SOURCE_MODE)
+                val mode = AudioSourceMode.entries.firstOrNull { it.name == modeName } ?: AudioSourceMode.AUTO
+                val rootMode = intent.getBooleanExtra(EXTRA_ROOT_MODE, false)
+
+                AudioTestState.setSelectedMode(mode)
+                AudioTestState.setRootMode(rootMode)
+
+                if (!rootMode) {
+                    enableSpeakerWithRetry()
+                } else {
+                    setSpeakerphone(false)
+                }
+
+                geminiAnalyzer.start(serviceScope)
+                captureManager.onFallbackToSpeaker = {
+                    enableSpeakerWithRetry()
+                }
+                captureManager.onAudioChunk = { bytes, len ->
+                    geminiAnalyzer.sendAudioChunk(serviceScope, bytes, len)
+                }
+                captureManager.start(serviceScope, mode, rootMode = rootMode)
             }
             ACTION_SET_SPEAKER -> {
+                speakerRetryJob?.cancel()
                 val speaker = intent.getBooleanExtra(EXTRA_SPEAKER_ON, false)
                 setSpeakerphone(speaker)
             }
@@ -117,6 +156,17 @@ class CallAudioService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun enableSpeakerWithRetry() {
+        speakerRetryJob?.cancel()
+        speakerRetryJob = serviceScope.launch {
+            setSpeakerphone(true)
+            delay(600)
+            setSpeakerphone(true)
+            delay(1000)
+            setSpeakerphone(true)
+        }
     }
 
     private fun startAsForeground() {
@@ -150,7 +200,7 @@ class CallAudioService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle("Scam Shield")
-            .setContentText("Listening to call audio on mic")
+            .setContentText("Protecting active call")
             .setOngoing(true)
             .setContentIntent(openIntent)
             .build()
@@ -182,83 +232,11 @@ class CallAudioService : Service() {
         }
     }
 
-    private fun startSpeechRecognizer() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            AudioTestState.setStatusMessage("SpeechRecognizer not available on this phone")
-            return
-        }
-        transcriptActive = true
-        AudioTestState.setTranscriptMode(true)
-        AudioTestState.setListening(true)
-        AudioTestState.setActiveSource("SpeechRecognizer")
-        AudioTestState.setStatusMessage("Listening (Live Transcript)")
-        launchSpeechRecognizerCycle()
-    }
-
-    private fun launchSpeechRecognizerCycle() {
-        if (!transcriptActive) return
-        mainHandler.post {
-            if (!transcriptActive) return@post
-            try {
-                speechRecognizer?.destroy()
-                val sr = SpeechRecognizer.createSpeechRecognizer(this)
-                speechRecognizer = sr
-                sr.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {}
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {
-                        val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                        AudioTestState.setSoundLevel(normalized)
-                    }
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) {
-                        if (transcriptActive) {
-                            mainHandler.postDelayed({ launchSpeechRecognizerCycle() }, 400)
-                        }
-                    }
-                    override fun onResults(results: Bundle?) {
-                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) {
-                            AudioTestState.setLiveTranscript(text)
-                        }
-                        if (transcriptActive) {
-                            mainHandler.postDelayed({ launchSpeechRecognizerCycle() }, 150)
-                        }
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) {
-                            AudioTestState.setLiveTranscript(text)
-                        }
-                    }
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
-
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                }
-                sr.startListening(intent)
-            } catch (_: Exception) {
-                AudioTestState.setStatusMessage("SpeechRecognizer error")
-            }
-        }
-    }
-
-    private fun stopSpeechRecognizer() {
-        transcriptActive = false
-        mainHandler.removeCallbacksAndMessages(null)
-        try {
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {
-        }
-        speechRecognizer = null
-    }
-
     private fun stopAllAndFinish() {
-        stopSpeechRecognizer()
+        speakerRetryJob?.cancel()
+        captureManager.onAudioChunk = null
         captureManager.stop()
+        geminiAnalyzer.stop()
         setSpeakerphone(false)
         AudioTestState.resetAudio()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -266,8 +244,10 @@ class CallAudioService : Service() {
     }
 
     override fun onDestroy() {
-        stopSpeechRecognizer()
+        speakerRetryJob?.cancel()
+        captureManager.onAudioChunk = null
         captureManager.stop()
+        geminiAnalyzer.stop()
         setSpeakerphone(false)
         AudioTestState.resetAudio()
         serviceScope.cancel()

@@ -1,0 +1,105 @@
+package com.scamshield.app.service.ai
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class ScamRiskLevel {
+    LOW,      // BLUE: no scam signs yet
+    HIGH,     // RED: likely fraud
+    UNKNOWN,  // GREY: cannot hear / no internet / disconnected
+}
+
+data class ScamAssessment(
+    val risk: ScamRiskLevel = ScamRiskLevel.UNKNOWN,
+    val reason: String = "Connecting to AI...",
+    val questionToAsk: String = "",
+    val isConnected: Boolean = false,
+) {
+    val label: String
+        get() = when (risk) {
+            ScamRiskLevel.LOW -> "No scam signs yet"
+            ScamRiskLevel.HIGH -> "Likely fraud"
+            ScamRiskLevel.UNKNOWN -> "Cannot hear / No internet"
+        }
+
+    val warningBanner: String?
+        get() = if (risk == ScamRiskLevel.HIGH) {
+            "Do not share OTP, PIN or password."
+        } else {
+            null
+        }
+}
+
+object ScamAssessmentParser {
+    fun parse(
+        riskRaw: String?,
+        reasonRaw: String?,
+        questionRaw: String?,
+        isConnected: Boolean = true,
+    ): ScamAssessment {
+        if (!isConnected) {
+            return ScamAssessment(
+                risk = ScamRiskLevel.UNKNOWN,
+                reason = reasonRaw?.takeIf { it.isNotBlank() } ?: "Not connected to AI",
+                questionToAsk = "",
+                isConnected = false,
+            )
+        }
+        val risk = when (riskRaw?.trim()?.lowercase()) {
+            "low" -> ScamRiskLevel.LOW
+            "high" -> ScamRiskLevel.HIGH
+            else -> ScamRiskLevel.UNKNOWN
+        }
+        val reason = reasonRaw?.trim().orEmpty().ifBlank {
+            when (risk) {
+                ScamRiskLevel.LOW -> "No scam signs yet"
+                ScamRiskLevel.HIGH -> "Suspicious scam pattern detected"
+                ScamRiskLevel.UNKNOWN -> "Cannot hear clearly"
+            }
+        }
+        return ScamAssessment(
+            risk = risk,
+            reason = reason,
+            questionToAsk = questionRaw?.trim().orEmpty(),
+            isConnected = true,
+        )
+    }
+}
+
+/**
+ * In-memory live scam state for the active call.
+ * Never persists audio or transcripts.
+ */
+object ScamAnalyzerState {
+    private val _assessment = MutableStateFlow(
+        ScamAssessment(
+            risk = ScamRiskLevel.UNKNOWN,
+            reason = "Waiting for call",
+            isConnected = false,
+        )
+    )
+    val assessment: StateFlow<ScamAssessment> = _assessment.asStateFlow()
+
+    fun update(newAssessment: ScamAssessment) {
+        _assessment.value = newAssessment
+    }
+
+    fun markDisconnected(reason: String = "No internet or AI connection lost") {
+        _assessment.value = ScamAssessment(
+            risk = ScamRiskLevel.UNKNOWN,
+            reason = reason,
+            questionToAsk = "",
+            isConnected = false,
+        )
+    }
+
+    fun reset() {
+        _assessment.value = ScamAssessment(
+            risk = ScamRiskLevel.UNKNOWN,
+            reason = "Waiting for call",
+            questionToAsk = "",
+            isConnected = false,
+        )
+    }
+}

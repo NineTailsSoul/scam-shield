@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Only hashed phone number keys and aggregate report counts are stored.
+    // No audio, no transcripts, no personal data.
+    match /reported_numbers/{phoneHash} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['reportCount', 'updatedAt'])
+        && request.resource.data.reportCount == 1;
+
+      allow update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['reportCount', 'updatedAt'])
+        && request.resource.data.reportCount == resource.data.reportCount + 1;
+
+      match /reports/{uid} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && !exists(/databases/$(database)/documents/reported_numbers/$(phoneHash)/reports/$(uid))
+          && request.resource.data.keys().hasOnly(['reasonCode', 'createdAt'])
+          && request.resource.data.reasonCode is string
+          && request.resource.data.reasonCode.size() <= 32;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -84,10 +84,11 @@ class CallStateReceiver : BroadcastReceiver() {
                         }, delay)
                     } else if (spf.Global(ctx).isAudioTestAutoStart && Permission.recordAudio.isGranted) {
                         try {
-                            CallAudioService.startAudio(
+                            val rootMode = spf.Global(ctx).isRootMode
+                            CallAudioService.startAiProtection(
                                 ctx,
                                 mode = AudioTestState.selectedMode.value,
-                                speakerOn = true
+                                rootMode = rootMode
                             )
                         } catch (_: Exception) {
                         }

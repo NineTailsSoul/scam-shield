@@ -9,11 +9,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 import kotlin.math.sqrt
 
 /**
- * Captures 16kHz 16-bit mono PCM audio using VOICE_RECOGNITION first,
- * falling back to UNPROCESSED if unavailable or silent.
+ * Captures 16kHz 16-bit mono PCM audio.
+ * - Non-root mode: tries VOICE_RECOGNITION first, then UNPROCESSED (with speaker ON).
+ * - Root mode: checks su, tries VOICE_DOWNLINK / VOICE_CALL first (no speaker needed),
+ *   and falls back to speaker + VOICE_RECOGNITION/UNPROCESSED if ROM blocks call capture.
  * Never saves audio to disk or logs.
  */
 class AudioCaptureManager {
@@ -23,21 +26,40 @@ class AudioCaptureManager {
     @Volatile
     var onAudioChunk: ((ByteArray, Int) -> Unit)? = null
 
+    @Volatile
+    var onFallbackToSpeaker: (() -> Unit)? = null
+
     companion object {
         const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        private const val SILENT_FRAMES_THRESHOLD = 75 // ~2.5s of pure zero frames triggers fallback in AUTO
+        private const val SILENT_FRAMES_THRESHOLD = 75
+
+        fun isRootAvailable(): Boolean {
+            return try {
+                val proc = ProcessBuilder("su", "-c", "id").start()
+                val finished = proc.waitFor(1500, TimeUnit.MILLISECONDS)
+                if (!finished) {
+                    proc.destroyForcibly()
+                    false
+                } else {
+                    proc.exitValue() == 0
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     fun start(
         scope: CoroutineScope,
         mode: AudioSourceMode = AudioSourceMode.AUTO,
+        rootMode: Boolean = false,
     ) {
         stop()
 
         captureJob = scope.launch(Dispatchers.IO) {
-            val sourcesToTry = when (mode) {
+            val micSources = when (mode) {
                 AudioSourceMode.AUTO -> listOf(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
                     MediaRecorder.AudioSource.UNPROCESSED to "UNPROCESSED",
@@ -50,8 +72,26 @@ class AudioCaptureManager {
                 )
             }
 
+            val sourcesToTry = if (rootMode && isRootAvailable()) {
+                listOf(
+                    MediaRecorder.AudioSource.VOICE_DOWNLINK to "ROOT_VOICE_DOWNLINK",
+                    MediaRecorder.AudioSource.VOICE_CALL to "ROOT_VOICE_CALL",
+                ) + micSources
+            } else {
+                if (rootMode) {
+                    AudioTestState.setStatusMessage("Root (su) not granted; using Speaker + Mic")
+                    onFallbackToSpeaker?.invoke()
+                }
+                micSources
+            }
+
+            var notifiedFallback = false
             for ((index, pair) in sourcesToTry.withIndex()) {
                 val (source, label) = pair
+                if (rootMode && !notifiedFallback && !label.startsWith("ROOT_")) {
+                    notifiedFallback = true
+                    onFallbackToSpeaker?.invoke()
+                }
                 val hasFallback = index < sourcesToTry.lastIndex
                 val switched = runCaptureLoop(source, label, allowSilenceFallback = hasFallback)
                 if (!switched || !isActive) break
@@ -114,7 +154,7 @@ class AudioCaptureManager {
                 if (maxAbs == 0) {
                     consecutiveZeroFrames++
                     if (allowSilenceFallback && consecutiveZeroFrames >= SILENT_FRAMES_THRESHOLD) {
-                        AudioTestState.setStatusMessage("$label silent, switching to UNPROCESSED")
+                        AudioTestState.setStatusMessage("$label silent, trying next source")
                         return true
                     }
                 } else {
@@ -122,7 +162,6 @@ class AudioCaptureManager {
                 }
 
                 val rms = sqrt(sumSquares / readCount).toFloat()
-                // Normalize 16-bit PCM RMS (~0..12000 speech range) to 0..1
                 val normalized = (rms / 8000f).coerceIn(0f, 1f)
                 AudioTestState.setSoundLevel(normalized)
 
