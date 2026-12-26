@@ -8,6 +8,7 @@ import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.InlineData
 import com.google.firebase.ai.type.LiveServerToolCall
 import com.google.firebase.ai.type.LiveSession
+import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.Tool
@@ -30,6 +31,7 @@ import kotlinx.serialization.json.put
  * - Never saves audio or transcripts.
  * - Shows GREY (UNKNOWN) on any connection failure, never BLUE (LOW).
  */
+@OptIn(PublicPreviewAPI::class)
 class GeminiLiveAnalyzer {
 
     private var session: LiveSession? = null
