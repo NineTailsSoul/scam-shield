@@ -11,9 +11,7 @@ import android.telecom.TelecomManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -300,7 +298,6 @@ private fun CallPopupOverlayContent(
     Column(
         modifier = Modifier
             .widthIn(min = 300.dp, max = 350.dp)
-            .animateContentSize()
             .clip(RoundedCornerShape(18.dp))
             .background(ScamColors.SurfaceCard.copy(alpha = 0.97f))
             .border(1.dp, riskColor.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
@@ -367,7 +364,7 @@ private fun CallPopupOverlayContent(
             }
         }
 
-        AnimatedVisibility(visible = !minimized) {
+        if (!minimized) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (mode) {
                     OverlayMode.PROMPT_PROTECT -> {

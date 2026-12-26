@@ -1,6 +1,5 @@
 package com.scamshield.app.ui.scamshield
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -32,13 +30,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,7 +50,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scamshield.app.G
 import com.scamshield.app.db.ScamCallHistoryItem
 import com.scamshield.app.db.ScamHistoryStore
-import com.scamshield.app.service.ai.ScamAssessment
 import com.scamshield.app.service.ai.ScamRiskLevel
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.PermissionWrapper
@@ -75,37 +70,6 @@ fun HomeScreen(
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
     var history by remember { mutableStateOf(ScamHistoryStore.list(ctx)) }
     var showAssistant by remember { mutableStateOf(false) }
-    var showDemo by remember { mutableStateOf(false) }
-    var demoIndex by remember { mutableIntStateOf(0) }
-
-    val demoStates = remember {
-        listOf(
-            ScamAssessment(
-                risk = ScamRiskLevel.LOW,
-                reason = "Normal conversation, no scam signs yet.",
-                questionToAsk = "Ask which office or branch they are calling from.",
-                isConnected = true
-            ),
-            ScamAssessment(
-                risk = ScamRiskLevel.DELIVERY,
-                reason = "Caller mentions courier / food parcel delivery.",
-                questionToAsk = "Ask which item and app the order is from.",
-                isConnected = true
-            ),
-            ScamAssessment(
-                risk = ScamRiskLevel.HIGH,
-                reason = "Caller is asking for bank OTP / KYC urgency.",
-                questionToAsk = "Say you will visit the bank branch directly.",
-                isConnected = true
-            ),
-            ScamAssessment(
-                risk = ScamRiskLevel.UNKNOWN,
-                reason = "No internet or audio is too quiet.",
-                questionToAsk = "",
-                isConnected = false
-            )
-        )
-    }
 
     LifecycleResumeEffect(Unit) {
         isEnabled = G.globallyEnabled.value
@@ -247,97 +211,21 @@ fun HomeScreen(
             )
         }
 
-        // Action Row: Ask Shield AI + Demo Mode
-        Row(
+        // Ask Shield AI button
+        Button(
+            onClick = { showAssistant = true },
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
         ) {
-            Button(
-                onClick = { showAssistant = true },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-            ) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ScamColors.Background, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.size(6.dp))
-                Text(
-                    text = AppUiLang.t("Ask Shield AI", "Shield AI से पूछें"),
-                    color = ScamColors.Background,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    if (showDemo) {
-                        demoIndex = (demoIndex + 1) % demoStates.size
-                    } else {
-                        showDemo = true
-                    }
-                },
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ScamColors.TextPrimary, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.size(4.dp))
-                Text(
-                    text = if (showDemo) "Next Demo" else "Demo Mode",
-                    color = ScamColors.TextPrimary,
-                    fontSize = 13.sp
-                )
-            }
-        }
-
-        // Demo Mode Preview Card
-        AnimatedVisibility(visible = showDemo) {
-            val demo = demoStates[demoIndex]
-            val demoColor = when (demo.risk) {
-                ScamRiskLevel.LOW -> ScamColors.MonoAccent
-                ScamRiskLevel.DELIVERY -> ScamColors.OrangeDelivery
-                ScamRiskLevel.HIGH -> ScamColors.RedDanger
-                ScamRiskLevel.UNKNOWN -> ScamColors.GreyUnknown
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ScamColors.SurfaceCard)
-                    .border(1.dp, demoColor, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "DEMO MODE • ${demo.label}",
-                        color = demoColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Close",
-                        color = ScamColors.TextSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Text(demo.reason, color = ScamColors.TextPrimary, fontSize = 14.sp)
-                if (demo.questionToAsk.isNotBlank()) {
-                    Text("Ask them this: ${demo.questionToAsk}", color = ScamColors.TextSecondary, fontSize = 13.sp)
-                }
-                demo.warningBanner?.let {
-                    Text(it, color = ScamColors.RedDanger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(
-                    onClick = { showDemo = false },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Hide Demo", color = ScamColors.TextSecondary, fontSize = 12.sp)
-                }
-            }
+            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ScamColors.Background, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+                text = AppUiLang.t("Ask Shield AI", "Shield AI से पूछें"),
+                color = ScamColors.Background,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
         }
 
         // Checked Calls Header

@@ -18,7 +18,7 @@ import com.google.firebase.ai.type.liveGenerationConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
@@ -27,9 +27,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * Streams live call PCM audio chunks to Gemini Live API via Firebase AI Logic.
+ * Streams live call PCM audio chunks in strict sequential order to Gemini Live API.
  * - Pre-connects on ring so pickup has 0s connection delay.
- * - Sends periodic turn-end signals (~4.5s) so Gemini replies fast during continuous calls.
+ * - Uses sequential Channel so audio chunks never arrive out of order.
  * - Never plays AI audio into the call.
  * - Never saves audio or transcripts.
  * - Shows GREY (UNKNOWN) on any connection failure, never BLUE (LOW).
@@ -40,18 +40,15 @@ class GeminiLiveAnalyzer {
     private var session: LiveSession? = null
     private var receiveJob: Job? = null
     private var connectJob: Job? = null
-    private var flushJob: Job? = null
+    private var sendJob: Job? = null
+    private var audioChannel: Channel<ByteArray>? = null
 
     @Volatile
     private var isRunning = false
 
-    @Volatile
-    private var hasUnsentSpeechTurn = false
-
     companion object {
         const val LIVE_MODEL_NAME = "gemini-4-live"
         private const val TOOL_NAME = "report_scam_assessment"
-        private const val TURN_FLUSH_INTERVAL_MS = 4500L
     }
 
     private val reportTool = FunctionDeclaration(
@@ -73,7 +70,7 @@ class GeminiLiveAnalyzer {
             2. Never say a caller is 100% safe or verified. A good answer only keeps risk="low" (no scam signs yet).
             3. Use risk="delivery" for delivery/courier/food/cab/service agents (Amazon, Flipkart, Zomato, Swiggy, Bluedart, etc.) unless they ask for OTP/PIN/money -> then risk="high".
             4. Flag risk="high" for: OTP/PIN/CVV/password requests, KYC/account block threats, digital arrest/police/CBI/customs threats, fake prize/courier/bill urgency, AnyDesk/TeamViewer, UPI collect/QR tricks.
-            5. Always reply immediately by calling `$TOOL_NAME` (risk, reason <=12 words, question_to_ask). Language: $languageHint.
+            5. Call `$TOOL_NAME` (risk, reason <=12 words, question_to_ask) after each caller statement. Language: $languageHint.
         """.trimIndent()
     }
 
@@ -81,7 +78,6 @@ class GeminiLiveAnalyzer {
         if (isRunning && session != null) return
         stop()
         isRunning = true
-        hasUnsentSpeechTurn = false
         ScamAnalyzerState.update(
             ScamAssessment(
                 risk = ScamRiskLevel.UNKNOWN,
@@ -89,6 +85,9 @@ class GeminiLiveAnalyzer {
                 isConnected = false,
             )
         )
+
+        val channel = Channel<ByteArray>(capacity = 32)
+        audioChannel = channel
 
         connectJob = scope.launch(Dispatchers.IO) {
             try {
@@ -120,16 +119,21 @@ class GeminiLiveAnalyzer {
                     )
                 )
 
-                // Periodically flush audio turn every ~4.5s so Gemini responds fast during continuous calls
-                flushJob = launch(Dispatchers.IO) {
-                    while (isActive && isRunning) {
-                        delay(TURN_FLUSH_INTERVAL_MS)
-                        if (hasUnsentSpeechTurn && isRunning) {
-                            hasUnsentSpeechTurn = false
-                            try {
-                                activeSession.sendStopActivityRealtime()
-                            } catch (_: Exception) {
-                            }
+                // Sequential sender: ensures PCM chunks arrive in exact chronological order
+                sendJob = launch(Dispatchers.IO) {
+                    try {
+                        for (pcm in channel) {
+                            if (!isRunning) break
+                            activeSession.sendAudioRealtime(
+                                InlineData(
+                                    data = pcm,
+                                    mimeType = "audio/pcm"
+                                )
+                            )
+                        }
+                    } catch (_: Exception) {
+                        if (isRunning) {
+                            ScamAnalyzerState.markDisconnected("Audio stream disconnected")
                         }
                     }
                 }
@@ -195,32 +199,16 @@ class GeminiLiveAnalyzer {
     }
 
     fun sendAudioChunk(scope: CoroutineScope, buffer: ByteArray, length: Int) {
-        val activeSession = session ?: return
-        if (!isRunning || length <= 0) return
-
-        hasUnsentSpeechTurn = true
-        val copy = buffer.copyOf(length)
-        scope.launch(Dispatchers.IO) {
-            try {
-                activeSession.sendAudioRealtime(
-                    InlineData(
-                        data = copy,
-                        mimeType = "audio/pcm"
-                    )
-                )
-            } catch (_: Exception) {
-                if (isRunning) {
-                    ScamAnalyzerState.markDisconnected("Audio stream disconnected")
-                }
-            }
-        }
+        if (!isRunning || session == null || length <= 0) return
+        audioChannel?.trySend(buffer.copyOf(length))
     }
 
     fun stop() {
         isRunning = false
-        hasUnsentSpeechTurn = false
-        flushJob?.cancel()
-        flushJob = null
+        audioChannel?.close()
+        audioChannel = null
+        sendJob?.cancel()
+        sendJob = null
         connectJob?.cancel()
         connectJob = null
         receiveJob?.cancel()

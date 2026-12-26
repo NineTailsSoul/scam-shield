@@ -106,6 +106,7 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var listeningVoice by remember { mutableStateOf(false) }
+    var voiceStatus by remember { mutableStateOf<String?>(null) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
     DisposableEffect(Unit) {
@@ -131,26 +132,65 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
         }
     }
 
+    fun stopVoiceInput() {
+        listeningVoice = false
+        try {
+            speechRecognizer?.stopListening()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        speechRecognizer = null
+    }
+
     fun startVoiceInput() {
+        if (listeningVoice) {
+            stopVoiceInput()
+            voiceStatus = null
+            return
+        }
         G.permissionChain.ask(ctx, listOf(PermissionWrapper(Permission.recordAudio))) { ok ->
-            if (!ok || !SpeechRecognizer.isRecognitionAvailable(ctx)) return@ask
+            if (!ok) {
+                voiceStatus = "Microphone permission is required for voice."
+                return@ask
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
+                voiceStatus = "Voice recognition is not available on this device."
+                return@ask
+            }
             try {
                 speechRecognizer?.destroy()
                 val sr = SpeechRecognizer.createSpeechRecognizer(ctx)
                 speechRecognizer = sr
                 listeningVoice = true
+                voiceStatus = "Listening... Speak now (tap mic to stop)"
                 sr.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        voiceStatus = "Listening... Speak now"
+                    }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { listeningVoice = false }
-                    override fun onError(error: Int) { listeningVoice = false }
+                    override fun onEndOfSpeech() {
+                        listeningVoice = false
+                        voiceStatus = "Processing voice..."
+                    }
+                    override fun onError(error: Int) {
+                        listeningVoice = false
+                        voiceStatus = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Tap mic and try again."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard. Tap mic and try again."
+                            SpeechRecognizer.ERROR_AUDIO -> "Mic busy or blocked."
+                            else -> "Voice error ($error). Try typing or tap mic again."
+                        }
+                    }
                     override fun onResults(results: Bundle?) {
                         listeningVoice = false
+                        voiceStatus = null
                         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                         if (!text.isNullOrBlank()) {
                             sendQuery(text)
+                        } else {
+                            voiceStatus = "Didn't catch that. Try again."
                         }
                     }
                     override fun onPartialResults(partialResults: Bundle?) {
@@ -166,6 +206,7 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
                 sr.startListening(intent)
             } catch (_: Exception) {
                 listeningVoice = false
+                voiceStatus = "Could not start mic. Try typing."
             }
         }
     }
@@ -297,6 +338,34 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
                             strokeWidth = 2.dp
                         )
                     }
+                }
+            }
+
+            // Voice Listening Status Banner
+            voiceStatus?.let { status ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (listeningVoice) ScamColors.RedDanger.copy(alpha = 0.16f) else ScamColors.SurfaceElevated)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (listeningVoice) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(ScamColors.RedDanger)
+                        )
+                    }
+                    Text(
+                        text = status,
+                        color = if (listeningVoice) ScamColors.RedDanger else ScamColors.TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
 
