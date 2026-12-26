@@ -36,12 +36,27 @@
 
 ---
 
-## 3. What Firebase App Check Does
+## 3. App Check, Debug Tokens, and Play Integrity (From Basics)
 
-- Even without a Gemini API key in the app, someone could try to copy your `google-services.json` and abuse your Firebase quota from a script.
-- **App Check** proves to Firebase that the request came from **your real Android app on a real device**.
-- **During testing (debug APK):** We use `DebugAppCheckProviderFactory`. On the first run, it prints a debug token in `adb logcat` which you paste once into **Firebase Console → App Check → Apps → Manage debug tokens**.
-- **For release:** Switch to Play Integrity provider.
+### Why App Check exists (The Problem)
+- Normally, a mobile app talks to a backend (like Gemini or Firestore).
+- Even without a Gemini API key in the app, someone could steal your `google-services.json` and send fake requests from a Python script to drain your free quota.
+- **App Check** is a security gatekeeper: before Firebase accepts a request, it asks for a short-lived **App Check token** proving *"this request came from the real Scam Shield app on a real Android phone."*
+
+### Play Integrity vs. Debug Token (The Two Modes)
+1. **Play Integrity (For Release / Play Store Users):**
+   - Google Play checks the phone and app signature, then gives your app a signed **Play Integrity token**.
+   - **Why it fails during development:** When you install an APK with `adb install` or GitHub Actions, it did **not** come from Google Play, so Play Integrity rejects it.
+2. **Debug Token (For Testing on Your Phone):**
+   - In debug builds, Scam Shield uses `DebugAppCheckProviderFactory`.
+   - When the app opens for the first time, it generates a random **Debug Secret (UUID)** and prints it in `adb logcat` (search for `DebugAppCheckProvider`).
+   - You copy that debug secret once and paste it into **Firebase Console → App Check → Apps → Scam Shield → ⋮ → Manage debug tokens**.
+   - From then on, Firebase trusts your test phone even though the APK was sideloaded.
+   - **Important:** Never share your debug token publicly; delete it from Firebase Console before releasing to real users.
+
+### What "Enforced" vs. "Unenforced" Means
+- **Unenforced:** Firebase accepts requests *with or without* a valid App Check token (good during initial setup).
+- **Enforced:** Firebase **blocks** any request without a valid App Check token (so once **AI Logic** is Enforced, you must add your phone's debug token in Firebase Console before live AI calls will succeed).
 
 ---
 
