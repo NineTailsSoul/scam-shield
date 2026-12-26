@@ -67,6 +67,8 @@ import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.spf
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class OverlayMode {
     HIDDEN,
@@ -109,7 +111,10 @@ object CallOverlayManager {
     private var windowManager: WindowManager? = null
 
     private val overlayMode = MutableStateFlow(OverlayMode.HIDDEN)
+    val overlayModeFlow: StateFlow<OverlayMode> = overlayMode.asStateFlow()
+
     private val callerNumber = MutableStateFlow("")
+    val callerNumberFlow: StateFlow<String> = callerNumber.asStateFlow()
 
     @SuppressLint("ClickableViewAccessibility")
     fun show(ctx: Context, number: String, mode: OverlayMode) {
@@ -230,8 +235,8 @@ private fun CallPopupOverlayContent(
     onDismiss: () -> Unit,
     onCutCall: () -> Unit,
 ) {
-    val mode by overlayMode.collectAsState()
-    val number by callerNumber.collectAsState()
+    val mode by CallOverlayManager.overlayModeFlow.collectAsState()
+    val number by CallOverlayManager.callerNumberFlow.collectAsState()
     val assessment by ScamAnalyzerState.assessment.collectAsState()
     var minimized by remember { mutableStateOf(false) }
 
