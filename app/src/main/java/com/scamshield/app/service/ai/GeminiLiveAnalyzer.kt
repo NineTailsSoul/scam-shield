@@ -2,6 +2,7 @@ package com.scamshield.app.service.ai
 
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.FunctionDeclaration
 import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.InlineData
@@ -11,7 +12,6 @@ import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.functionDeclaration
 import com.google.firebase.ai.type.liveGenerationConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,14 +44,15 @@ class GeminiLiveAnalyzer {
         private const val TOOL_NAME = "report_scam_assessment"
     }
 
-    private val reportTool = functionDeclaration(
+    private val reportTool = FunctionDeclaration(
         name = TOOL_NAME,
         description = "Report the current scam risk assessment for the ongoing phone call.",
         parameters = mapOf(
             "risk" to Schema.string("Risk level: 'low' (no scam signs yet), 'high' (likely fraud), or 'unknown' (cannot hear / unclear)."),
             "reason" to Schema.string("Short 1-sentence reason (max 15 words) in the user's language."),
             "question_to_ask" to Schema.string("One short verification question the user can ask the caller right now."),
-        )
+        ),
+        optionalParameters = listOf()
     )
 
     private fun buildSystemPrompt(languageHint: String): String {
@@ -96,7 +97,7 @@ class GeminiLiveAnalyzer {
                 val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
                     modelName = LIVE_MODEL_NAME,
                     generationConfig = liveGenerationConfig {
-                        responseModalities = listOf(ResponseModality.TEXT)
+                        responseModality = ResponseModality.TEXT
                     },
                     tools = listOf(Tool.functionDeclarations(listOf(reportTool))),
                     systemInstruction = content {
