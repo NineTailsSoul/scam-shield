@@ -1,5 +1,6 @@
 package com.scamshield.app.service.ai
 
+import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.FunctionDeclaration
@@ -99,7 +100,7 @@ class GeminiLiveAnalyzer {
                 val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
                     modelName = LIVE_MODEL_NAME,
                     generationConfig = liveGenerationConfig {
-                        responseModality = ResponseModality.TEXT
+                        responseModality = ResponseModality.AUDIO
                     },
                     tools = listOf(Tool.functionDeclarations(listOf(reportTool))),
                     systemInstruction = content {
@@ -133,15 +134,21 @@ class GeminiLiveAnalyzer {
                         if (isRunning) {
                             ScamAnalyzerState.markDisconnected("AI connection closed")
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Log.e("ScamShieldAI", "Live receive error", e)
                         if (isRunning) {
-                            ScamAnalyzerState.markDisconnected("No internet or AI connection lost")
+                            ScamAnalyzerState.markDisconnected(
+                                "AI disconnected: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(80) ?: "unknown"}"
+                            )
                         }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("ScamShieldAI", "Live connect error", e)
                 if (isRunning) {
-                    ScamAnalyzerState.markDisconnected("Cannot reach AI (check internet)")
+                    ScamAnalyzerState.markDisconnected(
+                        "Cannot reach AI: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(80) ?: "unknown"}"
+                    )
                 }
             }
         }
