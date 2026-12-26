@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.scamshield.app.G
+import com.scamshield.app.ui.scamshield.AppUiLang
 import com.scamshield.app.ui.scamshield.CyberHelpScreen
 import com.scamshield.app.ui.scamshield.HomeScreen
 import com.scamshield.app.ui.scamshield.OnboardingScreen
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val spfGlobal = spf.Global(this)
+        AppUiLang.isHindi.value = (spfGlobal.language == "hi")
 
         setContent {
             ScamShieldTheme {

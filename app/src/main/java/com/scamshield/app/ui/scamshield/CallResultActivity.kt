@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -76,7 +77,8 @@ class CallResultActivity : ComponentActivity() {
         val reason = intent.getStringExtra(EXTRA_REASON).orEmpty()
 
         val (color, icon, label) = when (risk) {
-            ScamRiskLevel.LOW -> Triple(ScamColors.BlueSafe, Icons.Filled.VerifiedUser, "No scam signs yet")
+            ScamRiskLevel.LOW -> Triple(ScamColors.MonoAccent, Icons.Filled.VerifiedUser, "No scam signs yet")
+            ScamRiskLevel.DELIVERY -> Triple(ScamColors.OrangeDelivery, Icons.Filled.LocalShipping, "Delivery / Service")
             ScamRiskLevel.HIGH -> Triple(ScamColors.RedDanger, Icons.Filled.Warning, "Likely fraud")
             ScamRiskLevel.UNKNOWN -> Triple(ScamColors.GreyUnknown, Icons.Filled.CloudOff, "Cannot hear / No internet")
         }

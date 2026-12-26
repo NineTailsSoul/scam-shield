@@ -7,6 +7,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.appCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.scamshield.app.ui.crash.CrashReportActivity
 import com.scamshield.app.ui.history.reScheduleHistoryCleanup
 import com.scamshield.app.ui.setting.quick.reScheduleSpamDBCleanup
@@ -36,7 +37,11 @@ class App : Application() {
                 FirebaseApp.initializeApp(this)
             }
             Firebase.appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
+                if (BuildConfig.DEBUG) {
+                    DebugAppCheckProviderFactory.getInstance()
+                } else {
+                    PlayIntegrityAppCheckProviderFactory.getInstance()
+                }
             )
         } catch (_: Exception) {
         }

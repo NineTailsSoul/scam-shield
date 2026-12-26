@@ -47,12 +47,15 @@ class CallAudioService : Service() {
         const val ACTION_PRECONNECT_AI = "com.scamshield.app.action.PRECONNECT_AI"
         const val ACTION_START_AUDIO = "com.scamshield.app.action.START_AUDIO"
         const val ACTION_START_AI = "com.scamshield.app.action.START_AI"
+        const val ACTION_PAUSE_AI = "com.scamshield.app.action.PAUSE_AI"
+        const val ACTION_SWITCH_LANGUAGE = "com.scamshield.app.action.SWITCH_LANGUAGE"
         const val ACTION_STOP_AUDIO = "com.scamshield.app.action.STOP_AUDIO"
         const val ACTION_SET_SPEAKER = "com.scamshield.app.action.SET_SPEAKER"
         const val EXTRA_SOURCE_MODE = "source_mode"
         const val EXTRA_SPEAKER_ON = "speaker_on"
         const val EXTRA_ROOT_MODE = "root_mode"
         const val EXTRA_CALL_NUMBER = "call_number"
+        const val EXTRA_LANGUAGE = "language"
 
         fun preConnectAi(ctx: Context, number: String = "") {
             val intent = Intent(ctx, CallAudioService::class.java).apply {
@@ -96,6 +99,21 @@ class CallAudioService : Service() {
             val intent = Intent(ctx, CallAudioService::class.java).apply {
                 action = ACTION_SET_SPEAKER
                 putExtra(EXTRA_SPEAKER_ON, on)
+            }
+            ctx.startService(intent)
+        }
+
+        fun pauseAiMidCall(ctx: Context) {
+            val intent = Intent(ctx, CallAudioService::class.java).apply {
+                action = ACTION_PAUSE_AI
+            }
+            ctx.startService(intent)
+        }
+
+        fun switchLanguage(ctx: Context, language: String) {
+            val intent = Intent(ctx, CallAudioService::class.java).apply {
+                action = ACTION_SWITCH_LANGUAGE
+                putExtra(EXTRA_LANGUAGE, language)
             }
             ctx.startService(intent)
         }
@@ -174,6 +192,19 @@ class CallAudioService : Service() {
                     geminiAnalyzer.sendAudioChunk(serviceScope, bytes, len)
                 }
                 captureManager.start(serviceScope, mode, rootMode = rootMode)
+            }
+            ACTION_PAUSE_AI -> {
+                speakerRetryJob?.cancel()
+                captureManager.onAudioChunk = null
+                captureManager.stop()
+                geminiAnalyzer.stop()
+                ScamAnalyzerState.markDisconnected("AI paused by you")
+            }
+            ACTION_SWITCH_LANGUAGE -> {
+                val lang = intent.getStringExtra(EXTRA_LANGUAGE) ?: spf.Global(this).aiLanguage
+                spf.Global(this).aiLanguage = lang
+                geminiAnalyzer.stop()
+                geminiAnalyzer.start(serviceScope, languageHint = lang)
             }
             ACTION_SET_SPEAKER -> {
                 speakerRetryJob?.cancel()

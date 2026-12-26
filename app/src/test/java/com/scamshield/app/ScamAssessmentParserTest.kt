@@ -1,0 +1,61 @@
+package com.scamshield.app
+
+import com.scamshield.app.service.ai.ScamAnalyzerState
+import com.scamshield.app.service.ai.ScamAssessmentParser
+import com.scamshield.app.service.ai.ScamRiskLevel
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class ScamAssessmentParserTest {
+
+    @Test
+    fun `disconnected session always returns UNKNOWN never LOW`() {
+        val result = ScamAssessmentParser.parse(
+            riskRaw = "low",
+            reasonRaw = "No scam signs yet",
+            questionRaw = "Ask name",
+            isConnected = false
+        )
+        assertEquals(ScamRiskLevel.UNKNOWN, result.risk)
+        assertEquals("", result.questionToAsk)
+        assertNull(result.warningBanner)
+    }
+
+    @Test
+    fun `high risk always includes OTP warning banner`() {
+        val result = ScamAssessmentParser.parse(
+            riskRaw = "HIGH",
+            reasonRaw = "Asking for OTP",
+            questionRaw = "Hang up and call bank",
+            isConnected = true
+        )
+        assertEquals(ScamRiskLevel.HIGH, result.risk)
+        assertEquals("Do not share OTP, PIN or password.", result.warningBanner)
+    }
+
+    @Test
+    fun `delivery risk parses to DELIVERY orange state`() {
+        val result = ScamAssessmentParser.parse(
+            riskRaw = "delivery",
+            reasonRaw = "Courier parcel call",
+            questionRaw = "Ask order item name",
+            isConnected = true
+        )
+        assertEquals(ScamRiskLevel.DELIVERY, result.risk)
+        assertEquals("Delivery / Service", result.label)
+        assertNull(result.warningBanner)
+    }
+
+    @Test
+    fun `state transitions markDisconnected always sets UNKNOWN`() {
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("low", "Normal call", "Ask name", isConnected = true)
+        )
+        assertEquals(ScamRiskLevel.LOW, ScamAnalyzerState.assessment.value.risk)
+
+        ScamAnalyzerState.markDisconnected("No internet")
+        assertEquals(ScamRiskLevel.UNKNOWN, ScamAnalyzerState.assessment.value.risk)
+        ScamAnalyzerState.reset()
+    }
+}

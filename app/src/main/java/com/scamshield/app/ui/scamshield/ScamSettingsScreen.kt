@@ -46,6 +46,7 @@ fun ScamSettingsScreen(
     var autoProtect by remember { mutableStateOf(spfGlobal.isAutoProtectOnPickup) }
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
     var selectedLang by remember { mutableStateOf(spfGlobal.aiLanguage) }
+    var isHindiUi by remember { mutableStateOf(AppUiLang.isHindi.value) }
     val audioDebugTrigger = rememberSaveable { mutableStateOf(false) }
 
     AudioDebugDialog(audioDebugTrigger)
@@ -94,8 +95,22 @@ fun ScamSettingsScreen(
             )
         }
 
+        // App UI Language
+        SettingsCard(title = AppUiLang.t("App Language", "ऐप की भाषा")) {
+            SettingsToggleRow(
+                title = "हिन्दी (Hindi UI)",
+                subtitle = if (isHindiUi) "ऐप हिन्दी में दिखेगा" else "Switch main labels to Hindi",
+                checked = isHindiUi,
+                onCheckedChange = {
+                    isHindiUi = it
+                    AppUiLang.isHindi.value = it
+                    spfGlobal.language = if (it) "hi" else "en"
+                }
+            )
+        }
+
         // AI Language
-        SettingsCard(title = "AI Language") {
+        SettingsCard(title = AppUiLang.t("AI Call Language", "AI कॉल भाषा")) {
             languages.forEach { lang ->
                 Row(
                     modifier = Modifier

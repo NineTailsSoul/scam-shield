@@ -5,7 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class ScamRiskLevel {
-    LOW,      // BLUE: no scam signs yet
+    LOW,      // MONOCHROME: no scam signs yet
+    DELIVERY, // ORANGE: delivery / courier / service call
     HIGH,     // RED: likely fraud
     UNKNOWN,  // GREY: cannot hear / no internet / disconnected
 }
@@ -19,6 +20,7 @@ data class ScamAssessment(
     val label: String
         get() = when (risk) {
             ScamRiskLevel.LOW -> "No scam signs yet"
+            ScamRiskLevel.DELIVERY -> "Delivery / Service"
             ScamRiskLevel.HIGH -> "Likely fraud"
             ScamRiskLevel.UNKNOWN -> "Cannot hear / No internet"
         }
@@ -48,12 +50,14 @@ object ScamAssessmentParser {
         }
         val risk = when (riskRaw?.trim()?.lowercase()) {
             "low" -> ScamRiskLevel.LOW
+            "delivery" -> ScamRiskLevel.DELIVERY
             "high" -> ScamRiskLevel.HIGH
             else -> ScamRiskLevel.UNKNOWN
         }
         val reason = reasonRaw?.trim().orEmpty().ifBlank {
             when (risk) {
                 ScamRiskLevel.LOW -> "No scam signs yet"
+                ScamRiskLevel.DELIVERY -> "Caller sounds like a delivery or service agent"
                 ScamRiskLevel.HIGH -> "Suspicious scam pattern detected"
                 ScamRiskLevel.UNKNOWN -> "Cannot hear clearly"
             }
