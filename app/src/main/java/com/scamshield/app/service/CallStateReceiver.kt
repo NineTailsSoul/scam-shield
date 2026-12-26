@@ -10,6 +10,8 @@ import android.os.Looper
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import com.scamshield.app.service.audio.AudioTestState
+import com.scamshield.app.ui.scamshield.CallOverlayManager
+import com.scamshield.app.ui.scamshield.OverlayMode
 import com.scamshield.app.ui.widgets.FloatingWindow
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.Util
@@ -58,8 +60,14 @@ class CallStateReceiver : BroadcastReceiver() {
                     val currNumber = extractNumber(intent)
 
                     val block = shouldBlock(ctx, currNumber)
-                    if (block)
+                    if (block) {
                         answerCall(ctx)
+                    } else if (spf.Global(ctx).isGloballyEnabled && Permission.recordAudio.check(ctx)) {
+                        try {
+                            CallAudioService.preConnectAi(ctx, currNumber)
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
 
                 // This is triggered when a call is answered(in call)
@@ -82,15 +90,22 @@ class CallStateReceiver : BroadcastReceiver() {
                         handler.postDelayed({
                             endCall(ctx)
                         }, delay)
-                    } else if (spf.Global(ctx).isAudioTestAutoStart && Permission.recordAudio.isGranted) {
-                        try {
-                            val rootMode = spf.Global(ctx).isRootMode
-                            CallAudioService.startAiProtection(
-                                ctx,
-                                mode = AudioTestState.selectedMode.value,
-                                rootMode = rootMode
-                            )
-                        } catch (_: Exception) {
+                    } else if (spf.Global(ctx).isGloballyEnabled && Permission.recordAudio.check(ctx)) {
+                        val spfGlobal = spf.Global(ctx)
+                        val autoStart = spfGlobal.isAutoProtectOnPickup || spfGlobal.isAudioTestAutoStart
+                        if (autoStart) {
+                            CallOverlayManager.show(ctx, currNumber, OverlayMode.LIVE_AI)
+                            try {
+                                CallAudioService.startAiProtection(
+                                    ctx,
+                                    mode = AudioTestState.selectedMode.value,
+                                    rootMode = spfGlobal.isRootMode,
+                                    number = currNumber
+                                )
+                            } catch (_: Exception) {
+                            }
+                        } else {
+                            CallOverlayManager.show(ctx, currNumber, OverlayMode.PROMPT_PROTECT)
                         }
                     }
                 }
@@ -100,6 +115,7 @@ class CallStateReceiver : BroadcastReceiver() {
 //                    val currNumber = extractNumber(intent)
                     logi("IDLE")
                     AudioTestState.setInCall(false)
+                    CallOverlayManager.hide(ctx)
                     try {
                         CallAudioService.stop(ctx)
                     } catch (_: Exception) {

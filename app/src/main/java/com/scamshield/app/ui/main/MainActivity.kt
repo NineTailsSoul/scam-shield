@@ -1,228 +1,142 @@
 package com.scamshield.app.ui.main
 
-import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import com.scamshield.app.BuildConfig
 import com.scamshield.app.G
-import com.scamshield.app.R
-import com.scamshield.app.def.Def
-import com.scamshield.app.ui.M
-import com.scamshield.app.ui.history.HistoryOptions.showHistoryBlocked
-import com.scamshield.app.ui.history.HistoryOptions.showHistoryPassed
-import com.scamshield.app.ui.history.HistoryScreen
-import com.scamshield.app.ui.isLight
-import com.scamshield.app.ui.setting.SettingScreen
-import com.scamshield.app.ui.theme.AppTheme
-import com.scamshield.app.ui.widgets.BottomBar
-import com.scamshield.app.ui.widgets.BottomBarViewModel
-import com.scamshield.app.ui.widgets.FileChooser
-import com.scamshield.app.ui.widgets.GreyText
-import com.scamshield.app.ui.widgets.LeftDeleteSwipeWrapper
-import com.scamshield.app.ui.widgets.PopupDialog
-import com.scamshield.app.ui.widgets.ResIcon
-import com.scamshield.app.ui.widgets.SnackBar
-import com.scamshield.app.ui.widgets.Str
-import com.scamshield.app.ui.widgets.StrokeButton
-import com.scamshield.app.ui.widgets.SwipeInfo
-import com.scamshield.app.ui.widgets.TabItem
-import com.scamshield.app.util.Launcher
-import com.scamshield.app.util.Util
+import com.scamshield.app.ui.scamshield.CyberHelpScreen
+import com.scamshield.app.ui.scamshield.HomeScreen
+import com.scamshield.app.ui.scamshield.OnboardingScreen
+import com.scamshield.app.ui.scamshield.ScamColors
+import com.scamshield.app.ui.scamshield.ScamSettingsScreen
+import com.scamshield.app.ui.scamshield.ScamShieldTheme
 import com.scamshield.app.util.spf
-import kotlin.time.Duration.Companion.milliseconds
-
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-
         super.onCreate(savedInstanceState)
 
-        if (BuildConfig.DEBUG) {
-            debug(this)
-
-            // Detect resource leak, such as missing sqlite.close()
-            Class.forName("dalvik.system.CloseGuard")
-                .getMethod("setEnabled", Boolean::class.javaPrimitiveType)
-                .invoke(null, true)
-        }
-
-        val ctx = this
-        val spf = spf.Global(ctx)
-
-        // language
-        Util.setLocale(ctx, spf.language)
-
-        val lastTab = spf.activeTab
-
-        G.bottomBarVM = BottomBarViewModel(
-            onTabSelected = { spf.activeTab = it },
-            onTabReSelected = {
-                when (it) {
-                    Def.CALL_TAB_ROUTE -> {Launcher.launchCallApp(this)}
-                }
-            },
-            onTabLeave = {
-                when (it) {
-                    Def.CALL_TAB_ROUTE -> G.callVM.markAllAsRead(this)
-                }
-            },
-            tabItems = listOf(
-                TabItem(
-                    route = Def.CALL_TAB_ROUTE,
-                    label = ctx.resources.getString(R.string.call),
-                    icon = R.drawable.ic_call,
-                    isSelected = mutableStateOf(lastTab == Def.CALL_TAB_ROUTE || lastTab == Def.SMS_TAB_ROUTE),
-                    badgeText = {
-                        val unreadCount = G.callVM.records.count { !it.read }
-                        if (unreadCount == 0) null else "$unreadCount"
-                    }
-                ) {
-                    HistoryScreen(G.callVM)
-                },
-                TabItem(
-                    route = Def.SETTING_TAB_ROUTE,
-                    label = ctx.resources.getString(R.string.setting),
-                    icon = R.drawable.ic_settings,
-                    isSelected = mutableStateOf(lastTab == Def.SETTING_TAB_ROUTE),
-                    badgeText = { null },
-                ) {
-                    SettingScreen()
-                }
-            )
-        )
+        val spfGlobal = spf.Global(this)
 
         setContent {
-            AppTheme {
-                // fix white statusbar text when forced to white theme
+            ScamShieldTheme {
                 WindowCompat.getInsetsController(window, LocalView.current)
-                    .isAppearanceLightStatusBars = G.palette.background.isLight()
+                    .isAppearanceLightStatusBars = false
 
-                // Prepare for the permission launcher
                 G.permissionChain.Compose()
 
-                // Prepare for the FileChooser
-                FileChooser.Compose()
-
-                Main()
-
-                // show warning if this app is running in work profile
-                checkWorkProfile()
-            }
-        }
-    }
-
-    @Composable
-    private fun Main() {
-        val C = G.palette
-        val ctx = LocalContext.current
-
-        // Load all records to show unread badge in the bottom bar.
-        LaunchedEffect(showHistoryPassed.value, showHistoryBlocked.value) {
-            withContext(IO) {
-                G.callVM.reload(ctx)
-            }
-        }
-
-        // An extra surface to make the top-status-bar and bottom-system-bar
-        //   to be the same color as the app background.
-        Surface(modifier = M.fillMaxSize()) {
-            Scaffold(
-                modifier = M
-                    .fillMaxSize()
-                    .systemBarsPadding(), // fix bottom-bar behind system-bar
-                snackbarHost = {
-                    SnackbarHost(hostState = SnackBar.state) { // customize color
-                        LeftDeleteSwipeWrapper(
-                            left = SwipeInfo(
-                                onSwipe = {
-                                    SnackBar.dismiss()
-                                },
-                                background = {}, // don't show the red bg color and a "recycler bin"
-                            )
-                        ) {
-                            Snackbar(
-                                modifier = M.padding(horizontal = 10.dp),
-                                containerColor = C.infoBlue,
-                                contentColor = C.background,
-                                actionColor = C.background,
-                                snackbarData = it
-                            )
-                        }
-                    }
-                },
-                bottomBar = {
-                    BottomBar(G.bottomBarVM)
+                var showOnboarding by rememberSaveable {
+                    mutableStateOf(!spfGlobal.hasCompletedOnboarding)
                 }
-            ) { scaffoldPadding ->
-                Column(
-                    modifier = M
-                        .padding(scaffoldPadding)
-                        .fillMaxSize()
+                var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = ScamColors.Background
                 ) {
-                    G.bottomBarVM.tabItems.forEach {
-                        if (it.isSelected.value) {
-                            it.content()
+                    if (showOnboarding) {
+                        Box(modifier = Modifier.systemBarsPadding()) {
+                            OnboardingScreen(
+                                onContinue = {
+                                    spfGlobal.hasCompletedOnboarding = true
+                                    showOnboarding = false
+                                }
+                            )
+                        }
+                    } else {
+                        Scaffold(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .systemBarsPadding(),
+                            containerColor = ScamColors.Background,
+                            bottomBar = {
+                                NavigationBar(
+                                    containerColor = ScamColors.SurfaceCard,
+                                ) {
+                                    NavigationBarItem(
+                                        selected = selectedTab == 0,
+                                        onClick = { selectedTab = 0 },
+                                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                                        label = { Text("Home") },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = ScamColors.BlueSafe,
+                                            selectedTextColor = ScamColors.BlueSafe,
+                                            unselectedIconColor = ScamColors.TextSecondary,
+                                            unselectedTextColor = ScamColors.TextSecondary,
+                                            indicatorColor = ScamColors.BlueSafe.copy(alpha = 0.16f)
+                                        )
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == 1,
+                                        onClick = { selectedTab = 1 },
+                                        icon = { Icon(Icons.Filled.Security, contentDescription = "Cyber Help") },
+                                        label = { Text("Cyber Help") },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = ScamColors.RedDanger,
+                                            selectedTextColor = ScamColors.RedDanger,
+                                            unselectedIconColor = ScamColors.TextSecondary,
+                                            unselectedTextColor = ScamColors.TextSecondary,
+                                            indicatorColor = ScamColors.RedDanger.copy(alpha = 0.16f)
+                                        )
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == 2,
+                                        onClick = { selectedTab = 2 },
+                                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
+                                        label = { Text("Settings") },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = ScamColors.AccentTeal,
+                                            selectedTextColor = ScamColors.AccentTeal,
+                                            unselectedIconColor = ScamColors.TextSecondary,
+                                            unselectedTextColor = ScamColors.TextSecondary,
+                                            indicatorColor = ScamColors.AccentTeal.copy(alpha = 0.16f)
+                                        )
+                                    )
+                                }
+                            }
+                        ) { padding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(padding)
+                            ) {
+                                when (selectedTab) {
+                                    0 -> HomeScreen(onOpenPermissions = { showOnboarding = true })
+                                    1 -> CyberHelpScreen()
+                                    else -> ScamSettingsScreen(onOpenPermissions = { showOnboarding = true })
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-
-    @SuppressLint("ComposableNaming")
-    @Composable
-    private fun checkWorkProfile() {
-        val C = G.palette
-        val spf = spf.Global(this)
-        val alreadyShown by remember { mutableStateOf(spf.hasPromptedForRunningInWorkProfile) }
-        val runningInWorkProf by remember { mutableStateOf(Util.isRunningInWorkProfile(this)) }
-
-        val trigger = remember {
-            mutableStateOf(!alreadyShown && runningInWorkProf)
-        }
-        if (trigger.value) {
-            PopupDialog(
-                trigger = trigger,
-                content = {
-                    GreyText(Str(R.string.warning_running_in_work_profile))
-                },
-                icon = { ResIcon(R.drawable.ic_warning, color = Color.Unspecified) },
-                buttons = {
-                    StrokeButton(
-                        label = getString(R.string.dismiss),
-                        color = C.warning,
-                    ) {
-                        trigger.value = false
-                        spf.hasPromptedForRunningInWorkProfile = true
-                    }
-                }
-            )
         }
     }
 }

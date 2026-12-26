@@ -21,11 +21,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.scamshield.app.R
+import com.scamshield.app.db.ScamHistoryStore
 import com.scamshield.app.service.ai.GeminiLiveAnalyzer
+import com.scamshield.app.service.ai.ScamAnalyzerState
 import com.scamshield.app.service.audio.AudioCaptureManager
 import com.scamshield.app.service.audio.AudioSourceMode
 import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.ui.main.MainActivity
+import com.scamshield.app.ui.scamshield.CallResultActivity
 import com.scamshield.app.util.spf
 
 class CallAudioService : Service() {
@@ -34,11 +37,14 @@ class CallAudioService : Service() {
     private val captureManager = AudioCaptureManager()
     private val geminiAnalyzer = GeminiLiveAnalyzer()
     private var speakerRetryJob: Job? = null
+    private var activeNumber: String = ""
+    private var aiProtectionUsed: Boolean = false
 
     companion object {
         private const val CHANNEL_ID = "scam_shield_call_audio"
         private const val NOTIF_ID = 9401
 
+        const val ACTION_PRECONNECT_AI = "com.scamshield.app.action.PRECONNECT_AI"
         const val ACTION_START_AUDIO = "com.scamshield.app.action.START_AUDIO"
         const val ACTION_START_AI = "com.scamshield.app.action.START_AI"
         const val ACTION_STOP_AUDIO = "com.scamshield.app.action.STOP_AUDIO"
@@ -46,6 +52,15 @@ class CallAudioService : Service() {
         const val EXTRA_SOURCE_MODE = "source_mode"
         const val EXTRA_SPEAKER_ON = "speaker_on"
         const val EXTRA_ROOT_MODE = "root_mode"
+        const val EXTRA_CALL_NUMBER = "call_number"
+
+        fun preConnectAi(ctx: Context, number: String = "") {
+            val intent = Intent(ctx, CallAudioService::class.java).apply {
+                action = ACTION_PRECONNECT_AI
+                putExtra(EXTRA_CALL_NUMBER, number)
+            }
+            ctx.startForegroundService(intent)
+        }
 
         fun startAudio(
             ctx: Context,
@@ -66,11 +81,13 @@ class CallAudioService : Service() {
             ctx: Context,
             mode: AudioSourceMode = AudioSourceMode.AUTO,
             rootMode: Boolean = spf.Global(ctx).isRootMode,
+            number: String = "",
         ) {
             val intent = Intent(ctx, CallAudioService::class.java).apply {
                 action = ACTION_START_AI
                 putExtra(EXTRA_SOURCE_MODE, mode.name)
                 putExtra(EXTRA_ROOT_MODE, rootMode)
+                putExtra(EXTRA_CALL_NUMBER, number)
             }
             ctx.startForegroundService(intent)
         }
@@ -100,6 +117,13 @@ class CallAudioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_PRECONNECT_AI -> {
+                startAsForeground()
+                val num = intent.getStringExtra(EXTRA_CALL_NUMBER).orEmpty()
+                if (num.isNotBlank()) activeNumber = num
+                val lang = spf.Global(this).aiLanguage
+                geminiAnalyzer.start(serviceScope, languageHint = lang)
+            }
             ACTION_START_AUDIO -> {
                 startAsForeground()
                 val modeName = intent.getStringExtra(EXTRA_SOURCE_MODE)
@@ -124,6 +148,10 @@ class CallAudioService : Service() {
             }
             ACTION_START_AI -> {
                 startAsForeground()
+                val num = intent.getStringExtra(EXTRA_CALL_NUMBER).orEmpty()
+                if (num.isNotBlank()) activeNumber = num
+                aiProtectionUsed = true
+
                 val modeName = intent.getStringExtra(EXTRA_SOURCE_MODE)
                 val mode = AudioSourceMode.entries.firstOrNull { it.name == modeName } ?: AudioSourceMode.AUTO
                 val rootMode = intent.getBooleanExtra(EXTRA_ROOT_MODE, false)
@@ -137,7 +165,8 @@ class CallAudioService : Service() {
                     setSpeakerphone(false)
                 }
 
-                geminiAnalyzer.start(serviceScope)
+                val lang = spf.Global(this).aiLanguage
+                geminiAnalyzer.start(serviceScope, languageHint = lang)
                 captureManager.onFallbackToSpeaker = {
                     enableSpeakerWithRetry()
                 }
@@ -152,7 +181,7 @@ class CallAudioService : Service() {
                 setSpeakerphone(speaker)
             }
             ACTION_STOP_AUDIO -> {
-                stopAllAndFinish()
+                stopAllAndFinish(showSummary = true)
             }
         }
         return START_NOT_STICKY
@@ -232,13 +261,26 @@ class CallAudioService : Service() {
         }
     }
 
-    private fun stopAllAndFinish() {
+    private fun stopAllAndFinish(showSummary: Boolean) {
+        val finalAssessment = ScamAnalyzerState.assessment.value
+        val wasProtected = aiProtectionUsed
+        val number = activeNumber
+
         speakerRetryJob?.cancel()
         captureManager.onAudioChunk = null
         captureManager.stop()
         geminiAnalyzer.stop()
         setSpeakerphone(false)
         AudioTestState.resetAudio()
+
+        aiProtectionUsed = false
+        activeNumber = ""
+
+        if (showSummary && wasProtected && number.isNotBlank()) {
+            ScamHistoryStore.add(this, number, finalAssessment.risk, finalAssessment.reason)
+            CallResultActivity.launch(this, number, finalAssessment.risk, finalAssessment.reason)
+        }
+
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

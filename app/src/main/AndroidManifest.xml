@@ -68,6 +68,9 @@
         <activity android:name=".ui.NotificationTrampolineActivity"
             android:excludeFromRecents="true"/>
         <activity android:name=".ui.crash.CrashReportActivity" />
+        <activity
+            android:name=".ui.scamshield.CallResultActivity"
+            android:excludeFromRecents="true" />
 
         <service
             android:name=".service.CallScreeningService"

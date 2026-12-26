@@ -110,7 +110,9 @@ class AudioCaptureManager {
             AudioTestState.setStatusMessage("$label: invalid buffer size")
             return allowSilenceFallback
         }
-        val bufferSize = maxOf(minBuf * 2, 4096)
+        // ~100ms chunks at 16kHz 16-bit mono = 3200 bytes (1600 shorts) for low latency
+        val chunkBytes = 3200
+        val bufferSize = maxOf(minBuf * 2, chunkBytes * 2)
 
         val recorder = try {
             AudioRecord(audioSource, SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, bufferSize)
@@ -126,8 +128,8 @@ class AudioCaptureManager {
         }
 
         audioRecord = recorder
-        val shortBuffer = ShortArray(bufferSize / 2)
-        val byteBuffer = ByteArray(bufferSize)
+        val shortBuffer = ShortArray(chunkBytes / 2)
+        val byteBuffer = ByteArray(chunkBytes)
         var consecutiveZeroFrames = 0
 
         return try {

@@ -128,6 +128,7 @@ dependencies {
     implementation(platform(libs.compose.bom)) // auto compose version control
     implementation(libs.compose.activity) // for ComponentActivity
     implementation(libs.compose.material3) // for components like Scaffold, Surface
+    implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.compose.ui)
 
     // testing
