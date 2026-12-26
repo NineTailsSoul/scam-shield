@@ -237,11 +237,12 @@ fun AudioDebugDialog(trigger: MutableState<Boolean>) {
                     GreyText("Status: $statusMessage")
                 }
 
-                // Live AI Assessment Card (BLUE / RED / GREY)
+                // Live AI Assessment Card
                 val riskColor = when (assessment.risk) {
-                    ScamRiskLevel.LOW -> Color(0xFF1E88E5)
-                    ScamRiskLevel.HIGH -> Color(0xFFE53935)
-                    ScamRiskLevel.UNKNOWN -> Color(0xFF757575)
+                    ScamRiskLevel.LOW -> Color(0xFF94A3B8)
+                    ScamRiskLevel.DELIVERY -> Color(0xFFF59E0B)
+                    ScamRiskLevel.HIGH -> Color(0xFFEF4444)
+                    ScamRiskLevel.UNKNOWN -> Color(0xFF71717A)
                 }
                 Column(
                     modifier = M
