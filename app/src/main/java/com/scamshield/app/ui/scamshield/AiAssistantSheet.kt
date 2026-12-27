@@ -1,12 +1,12 @@
 package com.scamshield.app.ui.scamshield
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
-import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +42,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,23 +104,13 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
     }
     var input by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var listeningVoice by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf<String?>(null) }
-    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                speechRecognizer?.destroy()
-            } catch (_: Exception) {
-            }
-        }
-    }
 
     fun sendQuery(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || loading) return
         input = ""
+        voiceStatus = null
         messages.add(AssistantChatMsg(isUser = true, text = trimmed))
         loading = true
 
@@ -132,81 +121,35 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
         }
     }
 
-    fun stopVoiceInput() {
-        listeningVoice = false
-        try {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                sendQuery(spoken)
+            } else {
+                voiceStatus = "Didn't catch that. Try again."
+            }
         }
-        speechRecognizer = null
     }
 
     fun startVoiceInput() {
-        if (listeningVoice) {
-            stopVoiceInput()
-            voiceStatus = null
-            return
-        }
         G.permissionChain.ask(ctx, listOf(PermissionWrapper(Permission.recordAudio))) { ok ->
             if (!ok) {
                 voiceStatus = "Microphone permission is required for voice."
                 return@ask
             }
-            if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
-                voiceStatus = "Voice recognition is not available on this device."
-                return@ask
-            }
             try {
-                speechRecognizer?.destroy()
-                val sr = SpeechRecognizer.createSpeechRecognizer(ctx)
-                speechRecognizer = sr
-                listeningVoice = true
-                voiceStatus = "Listening... Speak now (tap mic to stop)"
-                sr.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        voiceStatus = "Listening... Speak now"
-                    }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {
-                        listeningVoice = false
-                        voiceStatus = "Processing voice..."
-                    }
-                    override fun onError(error: Int) {
-                        listeningVoice = false
-                        voiceStatus = when (error) {
-                            SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Tap mic and try again."
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard. Tap mic and try again."
-                            SpeechRecognizer.ERROR_AUDIO -> "Mic busy or blocked."
-                            else -> "Voice error ($error). Try typing or tap mic again."
-                        }
-                    }
-                    override fun onResults(results: Bundle?) {
-                        listeningVoice = false
-                        voiceStatus = null
-                        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) {
-                            sendQuery(text)
-                        } else {
-                            voiceStatus = "Didn't catch that. Try again."
-                        }
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!text.isNullOrBlank()) input = text
-                    }
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Ask Shield AI...")
                 }
-                sr.startListening(intent)
+                voiceLauncher.launch(intent)
             } catch (_: Exception) {
-                listeningVoice = false
-                voiceStatus = "Could not start mic. Try typing."
+                voiceStatus = "Voice input not available on this phone. Please type."
             }
         }
     }
@@ -341,28 +284,19 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
                 }
             }
 
-            // Voice Listening Status Banner
+            // Voice Status Banner
             voiceStatus?.let { status ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (listeningVoice) ScamColors.RedDanger.copy(alpha = 0.16f) else ScamColors.SurfaceElevated)
+                        .background(ScamColors.SurfaceElevated)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (listeningVoice) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(ScamColors.RedDanger)
-                        )
-                    }
                     Text(
                         text = status,
-                        color = if (listeningVoice) ScamColors.RedDanger else ScamColors.TextSecondary,
+                        color = ScamColors.TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -396,12 +330,12 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(if (listeningVoice) ScamColors.RedDanger else ScamColors.SurfaceElevated)
+                        .background(ScamColors.SurfaceElevated)
                 ) {
                     Icon(
                         Icons.Filled.Mic,
                         contentDescription = "Speak",
-                        tint = if (listeningVoice) Color.White else ScamColors.TextPrimary
+                        tint = ScamColors.TextPrimary
                     )
                 }
                 IconButton(
@@ -432,7 +366,9 @@ private suspend fun askShieldAssistant(ctx: Context, userMessage: String): Assis
     val dialTool = FunctionDeclaration(
         name = "offer_dial_1930",
         description = "Show a button for the user to dial India's 1930 cybercrime helpline.",
-        parameters = mapOf(),
+        parameters = mapOf(
+            "reason" to Schema.string("Short reason why 1930 is recommended.")
+        ),
         optionalParameters = listOf()
     )
     val reportTool = FunctionDeclaration(

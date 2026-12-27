@@ -58,4 +58,24 @@ class ScamAssessmentParserTest {
         assertEquals(ScamRiskLevel.UNKNOWN, ScamAnalyzerState.assessment.value.risk)
         ScamAnalyzerState.reset()
     }
+
+    @Test
+    fun `high risk stays locked and cannot downgrade to low or delivery`() {
+        ScamAnalyzerState.reset()
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("high", "Asked for OTP", "Hang up", isConnected = true)
+        )
+        assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("low", "Gave branch name", "", isConnected = true)
+        )
+        assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("delivery", "Claims delivery", "", isConnected = true)
+        )
+        assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+        ScamAnalyzerState.reset()
+    }
 }

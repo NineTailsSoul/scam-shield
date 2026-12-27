@@ -154,7 +154,7 @@ object CallOverlayManager {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = 140
+            y = 480
         }
 
         val owner = OverlayLifecycleOwner().apply { onCreate() }

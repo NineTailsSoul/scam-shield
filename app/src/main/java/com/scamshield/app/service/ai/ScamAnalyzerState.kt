@@ -86,6 +86,15 @@ object ScamAnalyzerState {
     val assessment: StateFlow<ScamAssessment> = _assessment.asStateFlow()
 
     fun update(newAssessment: ScamAssessment) {
+        val current = _assessment.value
+        // Once fraud (HIGH) is detected in this call, never downgrade to LOW or DELIVERY
+        // even if the caller gives a plausible answer or changes their story.
+        if (current.risk == ScamRiskLevel.HIGH &&
+            newAssessment.isConnected &&
+            newAssessment.risk != ScamRiskLevel.HIGH
+        ) {
+            return
+        }
         _assessment.value = newAssessment
     }
 
