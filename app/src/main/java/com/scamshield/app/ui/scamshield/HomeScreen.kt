@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,51 +111,20 @@ fun HomeScreen(
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(
-                    AppPaletteId.CRISP_MONO_LIGHT to "1",
-                    AppPaletteId.WARM_PAPER_LIGHT to "2",
-                    AppPaletteId.COOL_SLATE_LIGHT to "3",
-                    AppPaletteId.MONO_DARK to "Dark",
-                ).forEach { (palId, label) ->
-                    val selected = ScamThemeState.palette.id == palId
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) ScamColors.MonoAccent else ScamColors.SurfaceCard)
-                            .border(1.dp, ScamColors.BorderSubtle, RoundedCornerShape(8.dp))
-                            .clickable {
-                                ScamThemeState.setPalette(palId.name)
-                                spfGlobal.uiPalette = palId.name
-                            }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) ScamColors.OnMonoAccent else ScamColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                if (rootMode) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ScamColors.SurfaceElevated)
-                            .border(1.dp, ScamColors.BorderSubtle, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Root",
-                            color = ScamColors.MonoAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+            if (rootMode) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ScamColors.SurfaceElevated)
+                        .border(1.dp, ScamColors.BorderSubtle, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Root",
+                        color = ScamColors.MonoAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

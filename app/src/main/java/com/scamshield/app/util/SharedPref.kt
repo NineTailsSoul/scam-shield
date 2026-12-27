@@ -190,7 +190,7 @@ class spf { // for namespace only
         var hasCompletedOnboarding by bool("completed_onboarding", false)
         var isAutoProtectOnPickup by bool("auto_protect_on_pickup", false)
         var aiLanguage by str("ai_language", "English / Hindi / Hinglish")
-        var uiPalette by str("ui_palette", "CRISP_MONO_LIGHT")
+        var uiPalette by str("ui_palette", "WARM_PAPER_LIGHT")
         var isSmsEnabled by bool("sms_enable")
         var isMmsEnabled by bool("mms_enable")
 

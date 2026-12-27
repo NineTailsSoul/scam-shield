@@ -66,16 +66,19 @@ class ScamAssessmentParserTest {
             ScamAssessmentParser.parse("high", "Asked for OTP", "Hang up", isConnected = true)
         )
         assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+        assertEquals(1, ScamAnalyzerState.assessment.value.fraudSignals)
 
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("low", "Gave branch name", "", isConnected = true)
         )
         assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+        assertEquals(2, ScamAnalyzerState.assessment.value.fraudSignals)
 
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("delivery", "Claims delivery", "", isConnected = true)
         )
         assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+        assertEquals(3, ScamAnalyzerState.assessment.value.fraudSignals)
         ScamAnalyzerState.reset()
     }
 }

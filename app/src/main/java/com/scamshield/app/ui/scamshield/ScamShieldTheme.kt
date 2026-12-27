@@ -9,11 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-enum class AppPaletteId(val displayName: String) {
-    CRISP_MONO_LIGHT("1. Crisp Monochrome Light"),
-    WARM_PAPER_LIGHT("2. Warm Paper & Ink"),
-    COOL_SLATE_LIGHT("3. Cool Slate & Navy"),
-    MONO_DARK("4. Monochrome Dark"),
+enum class AppPaletteId {
+    WARM_PAPER_LIGHT,
+    MONO_DARK,
 }
 
 data class ScamPalette(
@@ -34,23 +32,6 @@ data class ScamPalette(
 )
 
 object ScamPalettes {
-    val CrispMonoLight = ScamPalette(
-        id = AppPaletteId.CRISP_MONO_LIGHT,
-        isDark = false,
-        background = Color(0xFFFAFAFA),
-        surfaceCard = Color(0xFFFFFFFF),
-        surfaceElevated = Color(0xFFF4F4F5),
-        borderSubtle = Color(0xFFE4E4E7),
-        textPrimary = Color(0xFF111827),
-        textSecondary = Color(0xFF6B7280),
-        monoAccent = Color(0xFF18181B),
-        onMonoAccent = Color(0xFFFFFFFF),
-        blueSafe = Color(0xFF334155),
-        orangeDelivery = Color(0xFFD97706),
-        redDanger = Color(0xFFDC2626),
-        greyUnknown = Color(0xFF6B7280),
-    )
-
     val WarmPaperLight = ScamPalette(
         id = AppPaletteId.WARM_PAPER_LIGHT,
         isDark = false,
@@ -66,23 +47,6 @@ object ScamPalettes {
         orangeDelivery = Color(0xFFD97706),
         redDanger = Color(0xFFDC2626),
         greyUnknown = Color(0xFF78716C),
-    )
-
-    val CoolSlateLight = ScamPalette(
-        id = AppPaletteId.COOL_SLATE_LIGHT,
-        isDark = false,
-        background = Color(0xFFF4F6F9),
-        surfaceCard = Color(0xFFFFFFFF),
-        surfaceElevated = Color(0xFFEBF0F5),
-        borderSubtle = Color(0xFFE2E8F0),
-        textPrimary = Color(0xFF0F172A),
-        textSecondary = Color(0xFF64748B),
-        monoAccent = Color(0xFF1E293B),
-        onMonoAccent = Color(0xFFFFFFFF),
-        blueSafe = Color(0xFF1E293B),
-        orangeDelivery = Color(0xFFD97706),
-        redDanger = Color(0xFFDC2626),
-        greyUnknown = Color(0xFF64748B),
     )
 
     val MonoDark = ScamPalette(
@@ -103,26 +67,22 @@ object ScamPalettes {
     )
 
     fun byId(name: String): ScamPalette {
-        return when (AppPaletteId.entries.firstOrNull { it.name == name }) {
-            AppPaletteId.WARM_PAPER_LIGHT -> WarmPaperLight
-            AppPaletteId.COOL_SLATE_LIGHT -> CoolSlateLight
-            AppPaletteId.MONO_DARK -> MonoDark
-            else -> CrispMonoLight
-        }
+        return if (name == AppPaletteId.MONO_DARK.name) MonoDark else WarmPaperLight
     }
 }
 
 object ScamThemeState {
-    var palette by mutableStateOf(ScamPalettes.CrispMonoLight)
+    var palette by mutableStateOf(ScamPalettes.WarmPaperLight)
 
     fun setPalette(name: String) {
         palette = ScamPalettes.byId(name)
     }
+
+    fun setDarkMode(dark: Boolean) {
+        palette = if (dark) ScamPalettes.MonoDark else ScamPalettes.WarmPaperLight
+    }
 }
 
-/**
- * Reactive color accessors backed by ScamThemeState.palette.
- */
 object ScamColors {
     val Background: Color get() = ScamThemeState.palette.background
     val SurfaceCard: Color get() = ScamThemeState.palette.surfaceCard

@@ -47,7 +47,7 @@ fun ScamSettingsScreen(
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
     var selectedLang by remember { mutableStateOf(spfGlobal.aiLanguage) }
     var isHindiUi by remember { mutableStateOf(AppUiLang.isHindi.value) }
-    val activePaletteId = ScamThemeState.palette.id
+    var isDarkTheme by remember { mutableStateOf(ScamThemeState.palette.isDark) }
     val audioDebugTrigger = rememberSaveable { mutableStateOf(false) }
 
     AudioDebugDialog(audioDebugTrigger)
@@ -96,35 +96,18 @@ fun ScamSettingsScreen(
             )
         }
 
-        // Theme Palette Switcher (Test & Pick)
-        SettingsCard(title = AppUiLang.t("Color Palette (Test & Pick)", "रंग थीम चुनें")) {
-            AppPaletteId.entries.forEach { palId ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            ScamThemeState.setPalette(palId.name)
-                            spfGlobal.uiPalette = palId.name
-                        }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = activePaletteId == palId,
-                        onClick = {
-                            ScamThemeState.setPalette(palId.name)
-                            spfGlobal.uiPalette = palId.name
-                        },
-                        colors = RadioButtonDefaults.colors(selectedColor = ScamColors.MonoAccent)
-                    )
-                    Text(
-                        text = palId.displayName,
-                        color = ScamColors.TextPrimary,
-                        fontSize = 15.sp
-                    )
+        // Appearance (Warm Paper Light / Monochrome Dark)
+        SettingsCard(title = AppUiLang.t("Appearance", "दिखावट")) {
+            SettingsToggleRow(
+                title = AppUiLang.t("Dark Mode", "डार्क मोड"),
+                subtitle = if (isDarkTheme) "Monochrome Dark" else "Warm Paper & Ink (Light)",
+                checked = isDarkTheme,
+                onCheckedChange = { dark ->
+                    isDarkTheme = dark
+                    ScamThemeState.setDarkMode(dark)
+                    spfGlobal.uiPalette = if (dark) AppPaletteId.MONO_DARK.name else AppPaletteId.WARM_PAPER_LIGHT.name
                 }
-            }
+            )
         }
 
         // App UI Language
@@ -267,8 +250,8 @@ private fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = ScamColors.BlueSafe,
+                checkedThumbColor = ScamColors.OnMonoAccent,
+                checkedTrackColor = ScamColors.MonoAccent,
             )
         )
     }
