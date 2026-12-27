@@ -2,6 +2,7 @@ package com.scamshield.app.ui.scamshield
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -111,12 +112,18 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = AppUiLang.t("Scam Shield", "स्कैम शील्ड"),
-                color = ScamColors.TextPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ScamShieldLogo(size = 36.dp, isActivePulse = isEnabled)
+                Text(
+                    text = AppUiLang.t("Scam Shield", "स्कैम शील्ड"),
+                    color = ScamColors.TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             if (rootMode) {
                 Box(
                     modifier = Modifier
@@ -154,11 +161,16 @@ fun HomeScreen(
                     .background(if (isEnabled) ScamColors.MonoAccent else ScamColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
+                val activeTint by animateColorAsState(
+                    targetValue = if (isEnabled) ScamColors.OnMonoAccent else ScamColors.TextSecondary,
+                    animationSpec = tween(300),
+                    label = "statusIconTint"
+                )
                 Icon(
                     imageVector = Icons.Filled.Shield,
                     contentDescription = null,
-                    tint = if (isEnabled) ScamColors.OnMonoAccent else ScamColors.TextSecondary,
-                    modifier = Modifier.size(24.dp)
+                    tint = activeTint,
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

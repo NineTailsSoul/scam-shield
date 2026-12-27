@@ -1,14 +1,20 @@
 package com.scamshield.app.ui.scamshield
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -178,19 +184,50 @@ fun ScamSettingsScreen(
             }
         }
 
-        // About & License
+        // About & Credits
         SettingsCard(title = "About") {
-            Text(
-                text = "Scam Shield v1.0.0",
-                color = ScamColors.TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ScamShieldLogo(size = 34.dp)
+                Column {
+                    Text(
+                        text = "Scam Shield v1.0.0",
+                        color = ScamColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Created by Aryan (aka NineTailsSoul)",
+                        color = ScamColors.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/NineTailsSoul")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    ctx.startActivity(intent)
+                },
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Text(
+                    text = "GitHub: @NineTailsSoul",
+                    color = ScamColors.MonoAccent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(modifier = Modifier.size(2.dp))
             Text(
                 text = "Built on SpamBlocker core (MIT License, Copyright (c) 2024 aj3423). Call audio and transcripts are never saved.",
                 color = ScamColors.TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+                fontSize = 12.sp,
+                lineHeight = 17.sp
             )
         }
     }
@@ -201,11 +238,16 @@ private fun SettingsCard(
     title: String,
     content: @Composable () -> Unit,
 ) {
+    val bg by animateColorAsState(
+        targetValue = ScamColors.SurfaceCard,
+        animationSpec = tween(300),
+        label = "settingsCardBg"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(ScamColors.SurfaceCard)
+            .background(bg)
             .border(1.dp, ScamColors.BorderSubtle, RoundedCornerShape(18.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)

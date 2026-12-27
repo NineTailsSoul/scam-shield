@@ -4,6 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -60,81 +68,109 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(!spfGlobal.hasCompletedOnboarding)
                 }
                 var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+                val animatedBg by animateColorAsState(
+                    targetValue = ScamColors.Background,
+                    animationSpec = tween(350),
+                    label = "rootBg"
+                )
+                val animatedBarBg by animateColorAsState(
+                    targetValue = ScamColors.SurfaceCard,
+                    animationSpec = tween(350),
+                    label = "navBarBg"
+                )
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = ScamColors.Background
+                    color = animatedBg
                 ) {
-                    if (showOnboarding) {
-                        Box(modifier = Modifier.systemBarsPadding()) {
-                            OnboardingScreen(
-                                onContinue = {
-                                    spfGlobal.hasCompletedOnboarding = true
-                                    showOnboarding = false
-                                }
-                            )
-                        }
-                    } else {
-                        Scaffold(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .systemBarsPadding(),
-                            containerColor = ScamColors.Background,
-                            bottomBar = {
-                                NavigationBar(
-                                    containerColor = ScamColors.SurfaceCard,
-                                ) {
-                                    NavigationBarItem(
-                                        selected = selectedTab == 0,
-                                        onClick = { selectedTab = 0 },
-                                        icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
-                                        label = { Text("Home") },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = ScamColors.BlueSafe,
-                                            selectedTextColor = ScamColors.BlueSafe,
-                                            unselectedIconColor = ScamColors.TextSecondary,
-                                            unselectedTextColor = ScamColors.TextSecondary,
-                                            indicatorColor = ScamColors.BlueSafe.copy(alpha = 0.16f)
-                                        )
-                                    )
-                                    NavigationBarItem(
-                                        selected = selectedTab == 1,
-                                        onClick = { selectedTab = 1 },
-                                        icon = { Icon(Icons.Filled.Security, contentDescription = "Cyber Help") },
-                                        label = { Text("Cyber Help") },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = ScamColors.RedDanger,
-                                            selectedTextColor = ScamColors.RedDanger,
-                                            unselectedIconColor = ScamColors.TextSecondary,
-                                            unselectedTextColor = ScamColors.TextSecondary,
-                                            indicatorColor = ScamColors.RedDanger.copy(alpha = 0.16f)
-                                        )
-                                    )
-                                    NavigationBarItem(
-                                        selected = selectedTab == 2,
-                                        onClick = { selectedTab = 2 },
-                                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
-                                        label = { Text("Settings") },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = ScamColors.AccentTeal,
-                                            selectedTextColor = ScamColors.AccentTeal,
-                                            unselectedIconColor = ScamColors.TextSecondary,
-                                            unselectedTextColor = ScamColors.TextSecondary,
-                                            indicatorColor = ScamColors.AccentTeal.copy(alpha = 0.16f)
-                                        )
-                                    )
-                                }
+                    AnimatedContent(
+                        targetState = showOnboarding,
+                        transitionSpec = {
+                            fadeIn(tween(280)) togetherWith fadeOut(tween(220))
+                        },
+                        label = "onboardingTransition"
+                    ) { onboarding ->
+                        if (onboarding) {
+                            Box(modifier = Modifier.systemBarsPadding()) {
+                                OnboardingScreen(
+                                    onContinue = {
+                                        spfGlobal.hasCompletedOnboarding = true
+                                        showOnboarding = false
+                                    }
+                                )
                             }
-                        ) { padding ->
-                            Box(
+                        } else {
+                            Scaffold(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(padding)
-                            ) {
-                                when (selectedTab) {
-                                    0 -> HomeScreen(onOpenPermissions = { showOnboarding = true })
-                                    1 -> CyberHelpScreen()
-                                    else -> ScamSettingsScreen(onOpenPermissions = { showOnboarding = true })
+                                    .systemBarsPadding(),
+                                containerColor = animatedBg,
+                                bottomBar = {
+                                    NavigationBar(
+                                        containerColor = animatedBarBg,
+                                    ) {
+                                        NavigationBarItem(
+                                            selected = selectedTab == 0,
+                                            onClick = { selectedTab = 0 },
+                                            icon = { Icon(Icons.Filled.Home, contentDescription = "Home") },
+                                            label = { Text("Home") },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = ScamColors.MonoAccent,
+                                                selectedTextColor = ScamColors.MonoAccent,
+                                                unselectedIconColor = ScamColors.TextSecondary,
+                                                unselectedTextColor = ScamColors.TextSecondary,
+                                                indicatorColor = ScamColors.MonoAccent.copy(alpha = 0.14f)
+                                            )
+                                        )
+                                        NavigationBarItem(
+                                            selected = selectedTab == 1,
+                                            onClick = { selectedTab = 1 },
+                                            icon = { Icon(Icons.Filled.Security, contentDescription = "Cyber Help") },
+                                            label = { Text("Cyber Help") },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = ScamColors.MonoAccent,
+                                                selectedTextColor = ScamColors.MonoAccent,
+                                                unselectedIconColor = ScamColors.TextSecondary,
+                                                unselectedTextColor = ScamColors.TextSecondary,
+                                                indicatorColor = ScamColors.MonoAccent.copy(alpha = 0.14f)
+                                            )
+                                        )
+                                        NavigationBarItem(
+                                            selected = selectedTab == 2,
+                                            onClick = { selectedTab = 2 },
+                                            icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
+                                            label = { Text("Settings") },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = ScamColors.MonoAccent,
+                                                selectedTextColor = ScamColors.MonoAccent,
+                                                unselectedIconColor = ScamColors.TextSecondary,
+                                                unselectedTextColor = ScamColors.TextSecondary,
+                                                indicatorColor = ScamColors.MonoAccent.copy(alpha = 0.14f)
+                                            )
+                                        )
+                                    }
+                                }
+                            ) { padding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding)
+                                ) {
+                                    AnimatedContent(
+                                        targetState = selectedTab,
+                                        transitionSpec = {
+                                            val dir = if (targetState > initialState) 1 else -1
+                                            (slideInHorizontally(tween(240)) { it / 6 * dir } + fadeIn(tween(240))) togetherWith
+                                                (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(180)))
+                                        },
+                                        label = "tabSlideTransition"
+                                    ) { tab ->
+                                        when (tab) {
+                                            0 -> HomeScreen(onOpenPermissions = { showOnboarding = true })
+                                            1 -> CyberHelpScreen()
+                                            else -> ScamSettingsScreen(onOpenPermissions = { showOnboarding = true })
+                                        }
+                                    }
                                 }
                             }
                         }

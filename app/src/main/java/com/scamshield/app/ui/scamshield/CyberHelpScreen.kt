@@ -2,6 +2,8 @@ package com.scamshield.app.ui.scamshield
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +42,24 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun CyberHelpScreen() {
     val ctx = LocalContext.current
+    val isDark = ScamThemeState.palette.isDark
+
+    // Softened muted terracotta/crimson palette so Cyber Help is comfortable on the eyes
+    val softAlertBg by animateColorAsState(
+        targetValue = if (isDark) Color(0xFF1E1517) else Color(0xFFF3E7E5),
+        animationSpec = tween(300),
+        label = "cyberAlertBg"
+    )
+    val softAlertBorder by animateColorAsState(
+        targetValue = if (isDark) Color(0xFF4B2B30) else Color(0xFFDAB7B2),
+        animationSpec = tween(300),
+        label = "cyberAlertBorder"
+    )
+    val softAlertAccent by animateColorAsState(
+        targetValue = if (isDark) Color(0xFFA94A47) else Color(0xFFB34B43),
+        animationSpec = tween(300),
+        label = "cyberAlertAccent"
+    )
 
     Column(
         modifier = Modifier
@@ -60,8 +81,8 @@ fun CyberHelpScreen() {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(ScamColors.RedDanger.copy(alpha = 0.14f))
-                .border(1.dp, ScamColors.RedDanger.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                .background(softAlertBg)
+                .border(1.dp, softAlertBorder, RoundedCornerShape(20.dp))
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -69,7 +90,7 @@ fun CyberHelpScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = ScamColors.RedDanger, modifier = Modifier.size(28.dp))
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = softAlertAccent, modifier = Modifier.size(28.dp))
                 Text(
                     text = "Lost money or shared an OTP?",
                     color = ScamColors.TextPrimary,
@@ -94,7 +115,7 @@ fun CyberHelpScreen() {
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ScamColors.RedDanger)
+                colors = ButtonDefaults.buttonColors(containerColor = softAlertAccent)
             ) {
                 Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White)
                 Spacer(modifier = Modifier.size(8.dp))

@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.telecom.TelecomManager
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -20,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,10 +61,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -166,42 +168,9 @@ object CallOverlayManager {
         val owner = OverlayLifecycleOwner().apply { onCreate() }
         lifecycleOwner = owner
 
-        var initialX = 0
-        var initialY = 0
-        var touchX = 0f
-        var touchY = 0f
-
         val view = ComposeView(appCtx).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
-            setOnTouchListener { _, event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        initialX = params.x
-                        initialY = params.y
-                        touchX = event.rawX
-                        touchY = event.rawY
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.rawX - touchX).toInt()
-                        val dy = (event.rawY - touchY).toInt()
-                        if (kotlin.math.abs(dx) > 10 || kotlin.math.abs(dy) > 10) {
-                            hasUserDragged = true
-                        }
-                        params.x = if ((params.gravity and Gravity.END) == Gravity.END) {
-                            initialX - dx
-                        } else {
-                            initialX + dx
-                        }
-                        params.y = initialY + dy
-                        try {
-                            wm.updateViewLayout(this, params)
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-                false
-            }
             setContent {
                 ScamShieldTheme {
                     CallPopupOverlayContent(
@@ -231,6 +200,21 @@ object CallOverlayManager {
                         },
                         onCutCall = {
                             cutCall(appCtx)
+                        },
+                        onDragOverlay = { dx, dy ->
+                            hasUserDragged = true
+                            val intDx = dx.roundToInt()
+                            val intDy = dy.roundToInt()
+                            params.x = if ((params.gravity and Gravity.END) == Gravity.END) {
+                                params.x - intDx
+                            } else {
+                                params.x + intDx
+                            }
+                            params.y += intDy
+                            try {
+                                wm.updateViewLayout(this, params)
+                            } catch (_: Exception) {
+                            }
                         },
                         onCompactStateChanged = { isCompact ->
                             updateWindowPlacement(appCtx, isCompact)
@@ -312,6 +296,7 @@ private fun CallPopupOverlayContent(
     onCollapseToEdge: () -> Unit,
     onDismiss: () -> Unit,
     onCutCall: () -> Unit,
+    onDragOverlay: (Float, Float) -> Unit,
     onCompactStateChanged: (Boolean) -> Unit,
 ) {
     val mode by CallOverlayManager.overlayModeFlow.collectAsState()
@@ -382,6 +367,12 @@ private fun CallPopupOverlayContent(
         }
         Row(
             modifier = Modifier
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDragOverlay(dragAmount.x, dragAmount.y)
+                    }
+                }
                 .clip(RoundedCornerShape(24.dp))
                 .background(ScamColors.SurfaceCard.copy(alpha = 0.94f))
                 .border(1.5.dp, riskColor, RoundedCornerShape(24.dp))
@@ -425,6 +416,12 @@ private fun CallPopupOverlayContent(
     Column(
         modifier = Modifier
             .widthIn(min = 286.dp, max = 336.dp)
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    onDragOverlay(dragAmount.x, dragAmount.y)
+                }
+            }
             .clip(RoundedCornerShape(16.dp))
             .background(ScamColors.SurfaceCard.copy(alpha = 0.96f))
             .border(1.dp, riskColor.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
