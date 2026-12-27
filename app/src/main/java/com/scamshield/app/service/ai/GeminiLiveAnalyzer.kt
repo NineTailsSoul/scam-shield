@@ -357,11 +357,15 @@ class GeminiLiveAnalyzer {
 
     private fun reconnectSeamless(scope: CoroutineScope, languageHint: String, oldSession: LiveSession) {
         Log.i("ScamShieldAI", "Reconnecting seamless live session for long call")
-        try {
-            oldSession.close()
-        } catch (_: Exception) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                oldSession.close()
+            } catch (_: Exception) {
+            }
         }
-        session = null
+        if (session === oldSession) {
+            session = null
+        }
         receiveJob = null
         isRunning = false
         startInternal(scope, languageHint, preserveState = true)
