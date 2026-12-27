@@ -19,11 +19,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
 import java.net.UnknownHostException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -131,36 +134,55 @@ class GeminiLiveAnalyzer {
             try {
                 var activeSession: LiveSession? = null
                 var lastConnectError: Exception? = null
-                val retryDelays = longArrayOf(1500L, 3000L, 4500L)
+                val retryDelays = longArrayOf(1200L)
 
                 for (attempt in 0..retryDelays.size) {
                     if (!isActive || !isRunning || myGen != generation) return@launch
                     try {
-                        ScamReportRepository.ensureSignedIn()
-
-                        val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
-                            modelName = LIVE_MODEL_NAME,
-                            generationConfig = liveGenerationConfig {
-                                responseModality = ResponseModality.AUDIO
-                            },
-                            tools = listOf(Tool.functionDeclarations(listOf(reportTool))),
-                            systemInstruction = content {
-                                text(buildSystemPrompt(languageHint))
-                            }
-                        )
-
-                        val candidate = liveModel.connect()
-                        if (!isActive || !isRunning || myGen != generation) {
-                            try {
-                                candidate.close()
-                            } catch (_: Exception) {
-                            }
-                            return@launch
+                        // Fast fail in <2s if DNS / mobile data is offline during call
+                        withTimeout(3000L) {
+                            InetAddress.getByName("firebasevertexai.googleapis.com")
                         }
-                        activeSession = candidate
+
+                        activeSession = withTimeout(12_000L) {
+                            ScamReportRepository.ensureSignedIn()
+
+                            val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
+                                modelName = LIVE_MODEL_NAME,
+                                generationConfig = liveGenerationConfig {
+                                    responseModality = ResponseModality.AUDIO
+                                },
+                                tools = listOf(Tool.functionDeclarations(listOf(reportTool))),
+                                systemInstruction = content {
+                                    text(buildSystemPrompt(languageHint))
+                                }
+                            )
+
+                            val candidate = liveModel.connect()
+                            if (!isActive || !isRunning || myGen != generation) {
+                                try {
+                                    candidate.close()
+                                } catch (_: Exception) {
+                                }
+                                throw CancellationException("Session superseded")
+                            }
+                            candidate
+                        }
                         break
                     } catch (e: CancellationException) {
-                        throw e
+                        if (e !is TimeoutCancellationException) throw e
+                        lastConnectError = e
+                        Log.w("ScamShieldAI", "Live connect attempt ${attempt + 1} timed out")
+                        if (attempt < retryDelays.size && isActive && isRunning && myGen == generation) {
+                            ScamAnalyzerState.update(
+                                ScamAssessment(
+                                    risk = ScamRiskLevel.UNKNOWN,
+                                    reason = "Retrying AI connection...",
+                                    isConnected = false,
+                                )
+                            )
+                            delay(retryDelays[attempt])
+                        }
                     } catch (e: Exception) {
                         lastConnectError = e
                         Log.w("ScamShieldAI", "Live connect attempt ${attempt + 1} failed", e)
@@ -168,7 +190,7 @@ class GeminiLiveAnalyzer {
                             ScamAnalyzerState.update(
                                 ScamAssessment(
                                     risk = ScamRiskLevel.UNKNOWN,
-                                    reason = "Connecting to AI (retry ${attempt + 1})...",
+                                    reason = "Retrying AI connection...",
                                     isConnected = false,
                                 )
                             )
@@ -180,12 +202,13 @@ class GeminiLiveAnalyzer {
                 if (activeSession == null) {
                     if (isActive && isRunning && myGen == generation) {
                         val err = lastConnectError
-                        val msg = if (err is UnknownHostException) {
-                            "No internet / DNS unavailable"
-                        } else {
-                            "Cannot reach AI: ${err?.javaClass?.simpleName ?: "Error"}: ${err?.localizedMessage?.take(80) ?: "unknown"}"
+                        val msg = when (err) {
+                            is UnknownHostException -> "No internet during this call (check Wi-Fi or VoLTE)"
+                            is TimeoutCancellationException -> "Connection timed out (check internet)"
+                            else -> "Cannot reach AI: ${err?.javaClass?.simpleName ?: "Error"}: ${err?.localizedMessage?.take(70) ?: "unknown"}"
                         }
                         ScamAnalyzerState.markDisconnected(msg)
+                        isRunning = false
                     }
                     return@launch
                 }

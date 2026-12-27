@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -643,21 +644,36 @@ private fun CallPopupOverlayContent(
                     )
                 }
 
-                // Stop AI (keep call) + Cut Call
+                // Retry / Stop AI (keep call) + Cut Call
+                val showRetry = !assessment.isConnected && !assessment.reason.startsWith("Connecting") && !assessment.reason.startsWith("Retrying")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onPauseAi,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Filled.MicOff, contentDescription = null, tint = ScamColors.TextSecondary, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.size(4.dp))
-                        Text("Stop AI", color = ScamColors.TextPrimary, fontSize = 12.sp)
+                    if (showRetry) {
+                        OutlinedButton(
+                            onClick = onStartProtect,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = ScamColors.MonoAccent, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text("Retry AI", color = ScamColors.MonoAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onPauseAi,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Filled.MicOff, contentDescription = null, tint = ScamColors.TextSecondary, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text("Stop AI", color = ScamColors.TextPrimary, fontSize = 12.sp)
+                        }
                     }
                     Button(
                         onClick = onCutCall,
