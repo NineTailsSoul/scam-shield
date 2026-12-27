@@ -71,6 +71,8 @@ class CallResultActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        ScamThemeState.applyPref(this, com.scamshield.app.util.spf.Global(this).uiPalette)
+
         val number = intent.getStringExtra(EXTRA_NUMBER).orEmpty().ifBlank { "Unknown" }
         val riskName = intent.getStringExtra(EXTRA_RISK)
         val risk = ScamRiskLevel.entries.firstOrNull { it.name == riskName } ?: ScamRiskLevel.UNKNOWN

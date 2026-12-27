@@ -27,6 +27,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,12 +56,16 @@ class MainActivity : ComponentActivity() {
 
         val spfGlobal = spf.Global(this)
         AppUiLang.isHindi.value = (spfGlobal.language == "hi")
-        ScamThemeState.setPalette(spfGlobal.uiPalette)
+        ScamThemeState.applyPref(this, spfGlobal.uiPalette)
 
         setContent {
             ScamShieldTheme {
-                WindowCompat.getInsetsController(window, LocalView.current)
-                    .isAppearanceLightStatusBars = !ScamThemeState.palette.isDark
+                val view = LocalView.current
+                val isDark = ScamThemeState.palette.isDark
+                SideEffect {
+                    WindowCompat.getInsetsController(window, view)
+                        .isAppearanceLightStatusBars = !isDark
+                }
 
                 G.permissionChain.Compose()
 

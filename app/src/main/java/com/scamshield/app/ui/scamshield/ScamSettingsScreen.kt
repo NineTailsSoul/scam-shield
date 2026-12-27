@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,8 @@ fun ScamSettingsScreen(
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
     var selectedLang by remember { mutableStateOf(spfGlobal.aiLanguage) }
     var isHindiUi by remember { mutableStateOf(AppUiLang.isHindi.value) }
-    var isDarkTheme by remember { mutableStateOf(ScamThemeState.palette.isDark) }
+    var themeMode by remember { mutableStateOf(AppThemeMode.fromPref(spfGlobal.uiPalette)) }
+    val systemDark = isSystemInDarkTheme()
     val audioDebugTrigger = rememberSaveable { mutableStateOf(false) }
 
     AudioDebugDialog(audioDebugTrigger)
@@ -102,18 +104,42 @@ fun ScamSettingsScreen(
             )
         }
 
-        // Appearance (Warm Paper Light / Monochrome Dark)
+        // Appearance (System / Light / Dark)
         SettingsCard(title = AppUiLang.t("Appearance", "दिखावट")) {
-            SettingsToggleRow(
-                title = AppUiLang.t("Dark Mode", "डार्क मोड"),
-                subtitle = if (isDarkTheme) "Monochrome Dark" else "Warm Paper & Ink (Light)",
-                checked = isDarkTheme,
-                onCheckedChange = { dark ->
-                    isDarkTheme = dark
-                    ScamThemeState.setDarkMode(dark)
-                    spfGlobal.uiPalette = if (dark) AppPaletteId.MONO_DARK.name else AppPaletteId.WARM_PAPER_LIGHT.name
-                }
+            val themeChoices = listOf(
+                AppThemeMode.SYSTEM to AppUiLang.t("System (Automatic)", "सिस्टम (ऑटोमैटिक)"),
+                AppThemeMode.LIGHT to AppUiLang.t("Light (Warm Paper)", "लाइट"),
+                AppThemeMode.DARK to AppUiLang.t("Dark (Monochrome)", "डार्क"),
             )
+            themeChoices.forEach { (choice, label) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            themeMode = choice
+                            spfGlobal.uiPalette = choice.name
+                            ScamThemeState.setMode(choice, systemDark)
+                        }
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = themeMode == choice,
+                        onClick = {
+                            themeMode = choice
+                            spfGlobal.uiPalette = choice.name
+                            ScamThemeState.setMode(choice, systemDark)
+                        },
+                        colors = RadioButtonDefaults.colors(selectedColor = ScamColors.MonoAccent)
+                    )
+                    Text(
+                        text = label,
+                        color = ScamColors.TextPrimary,
+                        fontSize = 15.sp
+                    )
+                }
+            }
         }
 
         // App UI Language

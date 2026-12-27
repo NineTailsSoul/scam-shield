@@ -1,13 +1,33 @@
 package com.scamshield.app.ui.scamshield
 
+import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import com.scamshield.app.util.spf
+
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK;
+
+    companion object {
+        fun fromPref(name: String?): AppThemeMode = when (name) {
+            AppPaletteId.MONO_DARK.name, DARK.name -> DARK
+            AppPaletteId.WARM_PAPER_LIGHT.name, LIGHT.name -> LIGHT
+            else -> SYSTEM
+        }
+    }
+}
 
 enum class AppPaletteId {
     WARM_PAPER_LIGHT,
@@ -72,14 +92,24 @@ object ScamPalettes {
 }
 
 object ScamThemeState {
+    var mode by mutableStateOf(AppThemeMode.SYSTEM)
     var palette by mutableStateOf(ScamPalettes.WarmPaperLight)
 
-    fun setPalette(name: String) {
-        palette = ScamPalettes.byId(name)
+    fun setMode(newMode: AppThemeMode, systemDark: Boolean) {
+        mode = newMode
+        val dark = when (newMode) {
+            AppThemeMode.SYSTEM -> systemDark
+            AppThemeMode.LIGHT -> false
+            AppThemeMode.DARK -> true
+        }
+        palette = if (dark) ScamPalettes.MonoDark else ScamPalettes.WarmPaperLight
     }
 
-    fun setDarkMode(dark: Boolean) {
-        palette = if (dark) ScamPalettes.MonoDark else ScamPalettes.WarmPaperLight
+    fun applyPref(ctx: Context, prefValue: String) {
+        val parsed = AppThemeMode.fromPref(prefValue)
+        val systemDark =
+            (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        setMode(parsed, systemDark)
     }
 }
 
@@ -104,6 +134,18 @@ object ScamColors {
 
 @Composable
 fun ScamShieldTheme(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val spfGlobal = remember(ctx) { spf.Global(ctx) }
+    val systemDark = isSystemInDarkTheme()
+    val desiredMode = AppThemeMode.fromPref(spfGlobal.uiPalette)
+    val expectedDark = when (desiredMode) {
+        AppThemeMode.SYSTEM -> systemDark
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
+    if (ScamThemeState.mode != desiredMode || ScamThemeState.palette.isDark != expectedDark) {
+        ScamThemeState.setMode(desiredMode, systemDark)
+    }
     val p = ScamThemeState.palette
     val scheme = if (p.isDark) {
         darkColorScheme(
