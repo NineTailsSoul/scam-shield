@@ -281,10 +281,10 @@ private fun CallPopupOverlayContent(
     val riskColor by animateColorAsState(targetValue = targetRiskColor, label = "popupRiskColor")
 
     val (riskIcon, riskLabel) = when (assessment.risk) {
-        ScamRiskLevel.LOW -> Icons.Filled.VerifiedUser to "No scam signs yet"
-        ScamRiskLevel.DELIVERY -> Icons.Filled.LocalShipping to "Delivery / Service"
-        ScamRiskLevel.HIGH -> Icons.Filled.Warning to "Likely fraud"
-        ScamRiskLevel.UNKNOWN -> Icons.Filled.CloudOff to "Cannot hear / No internet"
+        ScamRiskLevel.LOW -> Icons.Filled.VerifiedUser to assessment.label
+        ScamRiskLevel.DELIVERY -> Icons.Filled.LocalShipping to assessment.label
+        ScamRiskLevel.HIGH -> Icons.Filled.Warning to assessment.label
+        ScamRiskLevel.UNKNOWN -> Icons.Filled.CloudOff to assessment.label
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "livePulse")
@@ -391,7 +391,7 @@ private fun CallPopupOverlayContent(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
                             ) {
-                                Text("Protect", color = ScamColors.Background, fontWeight = FontWeight.Bold)
+                                Text("Protect", color = ScamColors.OnMonoAccent, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -419,9 +419,9 @@ private fun CallPopupOverlayContent(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ScamColors.Background, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ScamColors.OnMonoAccent, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
-                                Text("Resume", color = ScamColors.Background, fontWeight = FontWeight.Bold)
+                                Text("Resume", color = ScamColors.OnMonoAccent, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -454,7 +454,7 @@ private fun CallPopupOverlayContent(
                                 ) {
                                     Text(
                                         text = short,
-                                        color = if (selected) ScamColors.Background else ScamColors.TextSecondary,
+                                        color = if (selected) ScamColors.OnMonoAccent else ScamColors.TextSecondary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )

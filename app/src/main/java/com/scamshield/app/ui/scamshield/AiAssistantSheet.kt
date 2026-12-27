@@ -223,7 +223,7 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
                         ) {
                             Text(
                                 text = msg.text,
-                                color = if (msg.isUser) ScamColors.Background else ScamColors.TextPrimary,
+                                color = if (msg.isUser) ScamColors.OnMonoAccent else ScamColors.TextPrimary,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp
                             )
@@ -345,7 +345,7 @@ fun AiAssistantSheet(onDismiss: () -> Unit) {
                         .clip(CircleShape)
                         .background(ScamColors.MonoAccent)
                 ) {
-                    Icon(Icons.Filled.Send, contentDescription = "Send", tint = ScamColors.Background)
+                    Icon(Icons.Filled.Send, contentDescription = "Send", tint = ScamColors.OnMonoAccent)
                 }
             }
         }

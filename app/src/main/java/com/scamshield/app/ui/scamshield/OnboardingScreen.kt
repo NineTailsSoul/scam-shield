@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,7 +79,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             Icon(
                 imageVector = Icons.Filled.Shield,
                 contentDescription = null,
-                tint = ScamColors.BlueSafe,
+                tint = ScamColors.MonoAccent,
                 modifier = Modifier.size(34.dp)
             )
             Column {
@@ -98,13 +97,12 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             }
         }
 
-        // Privacy Disclosure Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(ScamColors.BlueSafe.copy(alpha = 0.14f))
-                .border(1.dp, ScamColors.BlueSafe.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .background(ScamColors.SurfaceCard)
+                .border(1.dp, ScamColors.BorderSubtle, RoundedCornerShape(16.dp))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -112,7 +110,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = ScamColors.BlueSafe)
+                Icon(Icons.Filled.Lock, contentDescription = null, tint = ScamColors.MonoAccent)
                 Text(
                     text = "How your privacy works",
                     color = ScamColors.TextPrimary,
@@ -128,7 +126,6 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             )
         }
 
-        // One-tap Grant All Runtime + Overlay Permissions
         Button(
             onClick = {
                 G.permissionChain.ask(
@@ -156,7 +153,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
         ) {
             Text(
                 text = "Allow All Permissions (1-Tap)",
-                color = ScamColors.Background,
+                color = ScamColors.OnMonoAccent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -173,40 +170,6 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             }
         )
 
-        // One-tap Grant All Runtime + Overlay Permissions
-        Button(
-            onClick = {
-                G.permissionChain.ask(
-                    ctx,
-                    listOf(
-                        PermissionWrapper(Permission.callScreening),
-                        PermissionWrapper(Permission.recordAudio),
-                        PermissionWrapper(Permission.phoneState),
-                        PermissionWrapper(Permission.answerCalls),
-                        PermissionWrapper(Permission.showOverlay),
-                    )
-                ) {
-                    callScreenOk = Permission.callScreening.check(ctx)
-                    micOk = Permission.recordAudio.check(ctx)
-                    phoneOk = Permission.phoneState.check(ctx)
-                    answerOk = Permission.answerCalls.check(ctx)
-                    overlayOk = Permission.showOverlay.check(ctx)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-        ) {
-            Text(
-                text = "Allow All Permissions (1-Tap)",
-                color = ScamColors.Background,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
         PermissionItemCard(
             title = "2. Microphone",
             description = "Listens to the call ONLY while you are in a protected call.",
@@ -217,40 +180,6 @@ fun OnboardingScreen(onContinue: () -> Unit) {
                 }
             }
         )
-
-        // One-tap Grant All Runtime + Overlay Permissions
-        Button(
-            onClick = {
-                G.permissionChain.ask(
-                    ctx,
-                    listOf(
-                        PermissionWrapper(Permission.callScreening),
-                        PermissionWrapper(Permission.recordAudio),
-                        PermissionWrapper(Permission.phoneState),
-                        PermissionWrapper(Permission.answerCalls),
-                        PermissionWrapper(Permission.showOverlay),
-                    )
-                ) {
-                    callScreenOk = Permission.callScreening.check(ctx)
-                    micOk = Permission.recordAudio.check(ctx)
-                    phoneOk = Permission.phoneState.check(ctx)
-                    answerOk = Permission.answerCalls.check(ctx)
-                    overlayOk = Permission.showOverlay.check(ctx)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-        ) {
-            Text(
-                text = "Allow All Permissions (1-Tap)",
-                color = ScamColors.Background,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
 
         PermissionItemCard(
             title = "3. Phone State & Cut Call",
@@ -270,43 +199,9 @@ fun OnboardingScreen(onContinue: () -> Unit) {
             }
         )
 
-        // One-tap Grant All Runtime + Overlay Permissions
-        Button(
-            onClick = {
-                G.permissionChain.ask(
-                    ctx,
-                    listOf(
-                        PermissionWrapper(Permission.callScreening),
-                        PermissionWrapper(Permission.recordAudio),
-                        PermissionWrapper(Permission.phoneState),
-                        PermissionWrapper(Permission.answerCalls),
-                        PermissionWrapper(Permission.showOverlay),
-                    )
-                ) {
-                    callScreenOk = Permission.callScreening.check(ctx)
-                    micOk = Permission.recordAudio.check(ctx)
-                    phoneOk = Permission.phoneState.check(ctx)
-                    answerOk = Permission.answerCalls.check(ctx)
-                    overlayOk = Permission.showOverlay.check(ctx)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-        ) {
-            Text(
-                text = "Allow All Permissions (1-Tap)",
-                color = ScamColors.Background,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
         PermissionItemCard(
             title = "4. Display Over Other Apps",
-            description = "Shows the live BLUE / RED / GREY warning card on top of the call screen.",
+            description = "Shows the live warning card on top of the call screen.",
             granted = overlayOk,
             onGrant = {
                 G.permissionChain.ask(ctx, listOf(PermissionWrapper(Permission.showOverlay))) {
@@ -314,40 +209,6 @@ fun OnboardingScreen(onContinue: () -> Unit) {
                 }
             }
         )
-
-        // One-tap Grant All Runtime + Overlay Permissions
-        Button(
-            onClick = {
-                G.permissionChain.ask(
-                    ctx,
-                    listOf(
-                        PermissionWrapper(Permission.callScreening),
-                        PermissionWrapper(Permission.recordAudio),
-                        PermissionWrapper(Permission.phoneState),
-                        PermissionWrapper(Permission.answerCalls),
-                        PermissionWrapper(Permission.showOverlay),
-                    )
-                ) {
-                    callScreenOk = Permission.callScreening.check(ctx)
-                    micOk = Permission.recordAudio.check(ctx)
-                    phoneOk = Permission.phoneState.check(ctx)
-                    answerOk = Permission.answerCalls.check(ctx)
-                    overlayOk = Permission.showOverlay.check(ctx)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-        ) {
-            Text(
-                text = "Allow All Permissions (1-Tap)",
-                color = ScamColors.Background,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
 
         PermissionItemCard(
             title = "5. Accessibility Service",
@@ -374,7 +235,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
         ) {
             Text(
                 text = "Continue to Scam Shield",
-                color = ScamColors.Background,
+                color = ScamColors.OnMonoAccent,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -396,7 +257,7 @@ private fun PermissionItemCard(
             .background(ScamColors.SurfaceCard)
             .border(
                 1.dp,
-                if (granted) ScamColors.AccentTeal.copy(alpha = 0.5f) else ScamColors.BorderSubtle,
+                if (granted) ScamColors.MonoAccent.copy(alpha = 0.5f) else ScamColors.BorderSubtle,
                 RoundedCornerShape(16.dp)
             )
             .padding(14.dp),
@@ -421,7 +282,7 @@ private fun PermissionItemCard(
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = "Granted",
-                tint = ScamColors.AccentTeal,
+                tint = ScamColors.MonoAccent,
                 modifier = Modifier.size(28.dp)
             )
         } else {
@@ -429,7 +290,7 @@ private fun PermissionItemCard(
                 onClick = onGrant,
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Allow", color = ScamColors.BlueSafe, fontWeight = FontWeight.SemiBold)
+                Text("Allow", color = ScamColors.MonoAccent, fontWeight = FontWeight.SemiBold)
             }
         }
     }

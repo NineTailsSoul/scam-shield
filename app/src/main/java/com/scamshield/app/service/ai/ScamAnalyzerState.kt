@@ -16,12 +16,17 @@ data class ScamAssessment(
     val reason: String = "Connecting to AI...",
     val questionToAsk: String = "",
     val isConnected: Boolean = false,
+    val fraudSignals: Int = 0,
 ) {
     val label: String
         get() = when (risk) {
             ScamRiskLevel.LOW -> "No scam signs yet"
             ScamRiskLevel.DELIVERY -> "Delivery / Service"
-            ScamRiskLevel.HIGH -> "Likely fraud"
+            ScamRiskLevel.HIGH -> when {
+                fraudSignals >= 3 -> "Confirmed Fraud ($fraudSignals signals)"
+                fraudSignals == 2 -> "Likely Fraud (2 signals)"
+                else -> "Likely fraud"
+            }
             ScamRiskLevel.UNKNOWN -> "Cannot hear / No internet"
         }
 
@@ -46,6 +51,7 @@ object ScamAssessmentParser {
                 reason = reasonRaw?.takeIf { it.isNotBlank() } ?: "Not connected to AI",
                 questionToAsk = "",
                 isConnected = false,
+                fraudSignals = 0,
             )
         }
         val risk = when (riskRaw?.trim()?.lowercase()) {
@@ -67,13 +73,15 @@ object ScamAssessmentParser {
             reason = reason,
             questionToAsk = questionRaw?.trim().orEmpty(),
             isConnected = true,
+            fraudSignals = if (risk == ScamRiskLevel.HIGH) 1 else 0,
         )
     }
 }
 
 /**
  * In-memory live scam state for the active call.
- * Never persists audio or transcripts.
+ * - Latches HIGH risk and accumulates fraud signal count across the call.
+ * - Never persists audio or transcripts.
  */
 object ScamAnalyzerState {
     private val _assessment = MutableStateFlow(
@@ -87,13 +95,21 @@ object ScamAnalyzerState {
 
     fun update(newAssessment: ScamAssessment) {
         val current = _assessment.value
-        // Once fraud (HIGH) is detected in this call, never downgrade to LOW or DELIVERY
-        // even if the caller gives a plausible answer or changes their story.
-        if (current.risk == ScamRiskLevel.HIGH &&
-            newAssessment.isConnected &&
-            newAssessment.risk != ScamRiskLevel.HIGH
-        ) {
-            return
+        if (current.risk == ScamRiskLevel.HIGH && newAssessment.isConnected) {
+            if (newAssessment.risk != ScamRiskLevel.HIGH) {
+                // Caller tried to talk their way out or switch story -> raise fraud signal count!
+                _assessment.value = current.copy(
+                    fraudSignals = current.fraudSignals + 1,
+                    reason = "${current.reason} (Story changed to ${newAssessment.risk.name.lowercase()})".take(140)
+                )
+                return
+            } else {
+                // Additional fraud signal detected -> increment confirmation count
+                _assessment.value = newAssessment.copy(
+                    fraudSignals = current.fraudSignals + 1
+                )
+                return
+            }
         }
         _assessment.value = newAssessment
     }
@@ -104,6 +120,7 @@ object ScamAnalyzerState {
             reason = reason,
             questionToAsk = "",
             isConnected = false,
+            fraudSignals = 0,
         )
     }
 
@@ -113,6 +130,7 @@ object ScamAnalyzerState {
             reason = "Waiting for call",
             questionToAsk = "",
             isConnected = false,
+            fraudSignals = 0,
         )
     }
 }

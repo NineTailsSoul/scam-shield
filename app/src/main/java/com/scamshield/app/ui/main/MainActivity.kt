@@ -36,6 +36,7 @@ import com.scamshield.app.ui.scamshield.OnboardingScreen
 import com.scamshield.app.ui.scamshield.ScamColors
 import com.scamshield.app.ui.scamshield.ScamSettingsScreen
 import com.scamshield.app.ui.scamshield.ScamShieldTheme
+import com.scamshield.app.ui.scamshield.ScamThemeState
 import com.scamshield.app.util.spf
 
 class MainActivity : ComponentActivity() {
@@ -46,11 +47,12 @@ class MainActivity : ComponentActivity() {
 
         val spfGlobal = spf.Global(this)
         AppUiLang.isHindi.value = (spfGlobal.language == "hi")
+        ScamThemeState.setPalette(spfGlobal.uiPalette)
 
         setContent {
             ScamShieldTheme {
                 WindowCompat.getInsetsController(window, LocalView.current)
-                    .isAppearanceLightStatusBars = false
+                    .isAppearanceLightStatusBars = !ScamThemeState.palette.isDark
 
                 G.permissionChain.Compose()
 

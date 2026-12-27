@@ -47,6 +47,7 @@ fun ScamSettingsScreen(
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
     var selectedLang by remember { mutableStateOf(spfGlobal.aiLanguage) }
     var isHindiUi by remember { mutableStateOf(AppUiLang.isHindi.value) }
+    val activePaletteId = ScamThemeState.palette.id
     val audioDebugTrigger = rememberSaveable { mutableStateOf(false) }
 
     AudioDebugDialog(audioDebugTrigger)
@@ -93,6 +94,37 @@ fun ScamSettingsScreen(
                     AudioTestState.setRootMode(it)
                 }
             )
+        }
+
+        // Theme Palette Switcher (Test & Pick)
+        SettingsCard(title = AppUiLang.t("Color Palette (Test & Pick)", "रंग थीम चुनें")) {
+            AppPaletteId.entries.forEach { palId ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            ScamThemeState.setPalette(palId.name)
+                            spfGlobal.uiPalette = palId.name
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = activePaletteId == palId,
+                        onClick = {
+                            ScamThemeState.setPalette(palId.name)
+                            spfGlobal.uiPalette = palId.name
+                        },
+                        colors = RadioButtonDefaults.colors(selectedColor = ScamColors.MonoAccent)
+                    )
+                    Text(
+                        text = palId.displayName,
+                        color = ScamColors.TextPrimary,
+                        fontSize = 15.sp
+                    )
+                }
+            }
         }
 
         // App UI Language
