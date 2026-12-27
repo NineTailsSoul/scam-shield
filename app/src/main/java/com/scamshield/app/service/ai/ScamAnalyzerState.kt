@@ -114,29 +114,35 @@ object ScamAnalyzerState {
                 return
             }
 
-            // Same HIGH topic repeated by periodic nudge -> keep text & signal count completely stable.
+            // Same HIGH topic repeated by periodic flush -> keep text & signal count stable.
             if (isSameTopic(current.reason, newAssessment.reason)) {
                 return
             }
 
-            // Genuinely new fraud tactic heard -> raise signal count and update reason, keep question stable unless blank.
+            // Genuinely new fraud tactic heard -> raise signal count, update reason & question.
             _assessment.value = newAssessment.copy(
                 fraudSignals = current.fraudSignals + 1,
-                questionToAsk = current.questionToAsk.ifBlank { newAssessment.questionToAsk },
+                questionToAsk = newAssessment.questionToAsk.ifBlank { current.questionToAsk },
             )
             return
         }
 
-        // Keep "Ask them this" steady within the same risk level, while ALWAYS showing latest reason from new speech
+        // Within same risk level: always update reason; update "Ask them this" when topic changes (or if blank).
         if (
             current.isConnected &&
             newAssessment.isConnected &&
             current.risk == newAssessment.risk &&
             current.risk != ScamRiskLevel.UNKNOWN
         ) {
+            val topicChanged = !isSameTopic(current.reason, newAssessment.reason)
+            val nextQuestion = if (topicChanged || current.questionToAsk.isBlank()) {
+                newAssessment.questionToAsk.ifBlank { current.questionToAsk }
+            } else {
+                current.questionToAsk
+            }
             _assessment.value = current.copy(
                 reason = newAssessment.reason.ifBlank { current.reason },
-                questionToAsk = current.questionToAsk.ifBlank { newAssessment.questionToAsk },
+                questionToAsk = nextQuestion,
             )
             return
         }

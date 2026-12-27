@@ -71,7 +71,7 @@ class GeminiLiveAnalyzer {
     companion object {
         const val LIVE_MODEL_NAME = "gemini-4-live"
         private const val TOOL_NAME = "report_scam_assessment"
-        private const val TURN_FLUSH_INTERVAL_MS = 4500L
+        private const val TURN_FLUSH_INTERVAL_MS = 3000L
     }
 
     private val reportTool = FunctionDeclaration(
@@ -79,8 +79,8 @@ class GeminiLiveAnalyzer {
         description = "MUST be called to report the current call scam risk assessment.",
         parameters = mapOf(
             "risk" to Schema.string("'low' (no scam signs yet), 'delivery' (delivery/courier/service agent), 'high' (likely fraud), or 'unknown' (cannot hear)."),
-            "reason" to Schema.string("Max 16 words: pinpoint the scam sign or contradiction with earlier claims."),
-            "question_to_ask" to Schema.string("One short question the user can ask the caller to verify them."),
+            "reason" to Schema.string("Max 12 words: latest claim, scam sign, or contradiction."),
+            "question_to_ask" to Schema.string("Max 10 words: one fresh verification question matching what caller just said."),
         ),
         optionalParameters = listOf()
     )
@@ -102,29 +102,35 @@ class GeminiLiveAnalyzer {
                - Police, CBI, Customs, FedEx, or "digital arrest" threat
                - Remote screen-share apps (AnyDesk, TeamViewer, RustDesk) or UPI collect/QR payment
             6. DELIVERY: Use risk="delivery" ONLY if NO fraud signs exist AND the caller clearly states an active parcel, food, cab, or technician delivery (do not confuse similar words like "tomato" unless they actually say they are delivering an order). If a delivery caller asks for bank OTP, PIN, or UPI money/fee, immediately mark risk="high".
-            7. Always respond to each new sentence by calling `$TOOL_NAME` (risk, reason <=16 words, question_to_ask). Language: $languageHint.
+            7. Always call `$TOOL_NAME` fast for every new statement (`reason` <= 12 words, fresh `question_to_ask` <= 10 words). Language: $languageHint.
         """.trimIndent()
     }
 
     fun start(scope: CoroutineScope, languageHint: String = "English / Hindi / Hinglish") {
+        startInternal(scope, languageHint, preserveState = false)
+    }
+
+    private fun startInternal(scope: CoroutineScope, languageHint: String, preserveState: Boolean) {
         // Reuse already-connecting or live session (for example, preConnect on ring -> pickup)
         if (isRunning && activeLanguage == languageHint && (session != null || connectJob?.isActive == true)) {
             return
         }
-        stop()
+        stop(resetState = !preserveState)
         val myGen = ++generation
         activeLanguage = languageHint
         isRunning = true
         hasNewAudioSinceLastEval = false
         lastToolCallMillis = 0L
 
-        ScamAnalyzerState.update(
-            ScamAssessment(
-                risk = ScamRiskLevel.UNKNOWN,
-                reason = "Connecting to AI...",
-                isConnected = false,
+        if (!preserveState) {
+            ScamAnalyzerState.update(
+                ScamAssessment(
+                    risk = ScamRiskLevel.UNKNOWN,
+                    reason = "Connecting to AI...",
+                    isConnected = false,
+                )
             )
-        )
+        }
 
         val channel = Channel<ByteArray>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         audioChannel = channel
@@ -214,13 +220,19 @@ class GeminiLiveAnalyzer {
 
                 session = activeSession
 
-                ScamAnalyzerState.update(
-                    ScamAssessment(
-                        risk = ScamRiskLevel.UNKNOWN,
-                        reason = "Listening to call...",
-                        isConnected = true,
+                val connectedAtMillis = System.currentTimeMillis()
+                // Only set initial "Listening" if we don't already have an active assessment from before a long-call reconnect
+                if (!ScamAnalyzerState.assessment.value.isConnected &&
+                    ScamAnalyzerState.assessment.value.questionToAsk.isBlank()
+                ) {
+                    ScamAnalyzerState.update(
+                        ScamAssessment(
+                            risk = ScamRiskLevel.UNKNOWN,
+                            reason = "Listening to call...",
+                            isConnected = true,
+                        )
                     )
-                )
+                }
 
                 // Sequential sender: ensures PCM chunks arrive in exact chronological order
                 sendJob = launch(Dispatchers.IO) {
@@ -268,16 +280,28 @@ class GeminiLiveAnalyzer {
                             }
                         }
                         if (isRunning && myGen == generation) {
-                            ScamAnalyzerState.markDisconnected("AI connection closed")
+                            val sessionDuration = System.currentTimeMillis() - connectedAtMillis
+                            if (sessionDuration >= 10_000L) {
+                                reconnectSeamless(scope, languageHint, activeSession)
+                            } else {
+                                ScamAnalyzerState.markDisconnected("AI connection closed")
+                                isRunning = false
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         Log.e("ScamShieldAI", "Live receive error", e)
                         if (isRunning && myGen == generation) {
-                            ScamAnalyzerState.markDisconnected(
-                                "AI disconnected: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(80) ?: "unknown"}"
-                            )
+                            val sessionDuration = System.currentTimeMillis() - connectedAtMillis
+                            if (sessionDuration >= 15_000L) {
+                                reconnectSeamless(scope, languageHint, activeSession)
+                            } else {
+                                ScamAnalyzerState.markDisconnected(
+                                    "AI disconnected: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(80) ?: "unknown"}"
+                                )
+                                isRunning = false
+                            }
                         }
                     }
                 }
@@ -331,7 +355,19 @@ class GeminiLiveAnalyzer {
         audioChannel?.trySend(buffer.copyOf(length))
     }
 
-    fun stop() {
+    private fun reconnectSeamless(scope: CoroutineScope, languageHint: String, oldSession: LiveSession) {
+        Log.i("ScamShieldAI", "Reconnecting seamless live session for long call")
+        try {
+            oldSession.close()
+        } catch (_: Exception) {
+        }
+        session = null
+        receiveJob = null
+        isRunning = false
+        startInternal(scope, languageHint, preserveState = true)
+    }
+
+    fun stop(resetState: Boolean = true) {
         generation++
         isRunning = false
         activeLanguage = ""
@@ -356,6 +392,8 @@ class GeminiLiveAnalyzer {
                 }
             }
         }
-        ScamAnalyzerState.reset()
+        if (resetState) {
+            ScamAnalyzerState.reset()
+        }
     }
 }

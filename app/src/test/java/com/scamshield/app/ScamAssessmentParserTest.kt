@@ -96,16 +96,24 @@ class ScamAssessmentParserTest {
     }
 
     @Test
-    fun `repeated nudges with same risk keep questionToAsk stable`() {
+    fun `questionToAsk stays stable on same topic and updates on new topic`() {
         ScamAnalyzerState.reset()
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("low", "Caller greeting user", "Ask their full name", isConnected = true)
         )
+        // Similar topic -> keep questionToAsk stable
         ScamAnalyzerState.update(
-            ScamAssessmentParser.parse("low", "Casual conversation continues", "Ask why they called today", isConnected = true)
+            ScamAssessmentParser.parse("low", "Greeting user politely", "Ask why they called today", isConnected = true)
         )
         assertEquals("Ask their full name", ScamAnalyzerState.assessment.value.questionToAsk)
-        assertEquals("Casual conversation continues", ScamAnalyzerState.assessment.value.reason)
+        assertEquals("Greeting user politely", ScamAnalyzerState.assessment.value.reason)
+
+        // New topic within LOW -> update questionToAsk to match new context
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("low", "Calling from SBI insurance office", "Ask which branch they work at", isConnected = true)
+        )
+        assertEquals("Ask which branch they work at", ScamAnalyzerState.assessment.value.questionToAsk)
+        assertEquals("Calling from SBI insurance office", ScamAnalyzerState.assessment.value.reason)
 
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("high", "Asking for bank OTP", "Hang up immediately", isConnected = true)
