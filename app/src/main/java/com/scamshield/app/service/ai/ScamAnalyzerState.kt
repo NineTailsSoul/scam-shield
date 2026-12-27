@@ -127,7 +127,7 @@ object ScamAnalyzerState {
             return
         }
 
-        // Prevent "Ask them this" and reason from flickering on repeated nudges within the same risk level.
+        // Keep "Ask them this" steady within the same risk level, while ALWAYS showing latest reason from new speech
         if (
             current.isConnected &&
             newAssessment.isConnected &&
@@ -135,7 +135,7 @@ object ScamAnalyzerState {
             current.risk != ScamRiskLevel.UNKNOWN
         ) {
             _assessment.value = current.copy(
-                reason = current.reason.ifBlank { newAssessment.reason },
+                reason = newAssessment.reason.ifBlank { current.reason },
                 questionToAsk = current.questionToAsk.ifBlank { newAssessment.questionToAsk },
             )
             return

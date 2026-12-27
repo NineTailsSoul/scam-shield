@@ -105,7 +105,7 @@ class ScamAssessmentParserTest {
             ScamAssessmentParser.parse("low", "Casual conversation continues", "Ask why they called today", isConnected = true)
         )
         assertEquals("Ask their full name", ScamAnalyzerState.assessment.value.questionToAsk)
-        assertEquals("Caller greeting user", ScamAnalyzerState.assessment.value.reason)
+        assertEquals("Casual conversation continues", ScamAnalyzerState.assessment.value.reason)
 
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("high", "Asking for bank OTP", "Hang up immediately", isConnected = true)
