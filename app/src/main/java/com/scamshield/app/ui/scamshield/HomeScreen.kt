@@ -19,10 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.scamshield.app.G
 import com.scamshield.app.db.ScamCallHistoryItem
 import com.scamshield.app.db.ScamHistoryStore
+import com.scamshield.app.db.TrustedContactsStore
 import com.scamshield.app.service.ai.ScamRiskLevel
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.PermissionWrapper
@@ -69,18 +70,23 @@ fun HomeScreen(
     var autoProtect by remember { mutableStateOf(spfGlobal.isAutoProtectOnPickup) }
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
     var history by remember { mutableStateOf(ScamHistoryStore.list(ctx)) }
-    var showAssistant by remember { mutableStateOf(false) }
+    var trustedCount by remember { mutableStateOf(TrustedContactsStore.list(ctx).size) }
+    var showTrustedContacts by remember { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         isEnabled = G.globallyEnabled.value
         autoProtect = spfGlobal.isAutoProtectOnPickup
         rootMode = spfGlobal.isRootMode
         history = ScamHistoryStore.list(ctx)
+        trustedCount = TrustedContactsStore.list(ctx).size
         onPauseOrDispose {}
     }
 
-    if (showAssistant) {
-        AiAssistantSheet(onDismiss = { showAssistant = false })
+    if (showTrustedContacts) {
+        TrustedContactsDialog(
+            onDismiss = { showTrustedContacts = false },
+            onChanged = { trustedCount = TrustedContactsStore.list(ctx).size }
+        )
     }
 
     val cardColor by animateColorAsState(
@@ -211,17 +217,20 @@ fun HomeScreen(
             )
         }
 
-        // Ask Shield AI button
+        // Trusted Contacts button
         Button(
-            onClick = { showAssistant = true },
+            onClick = { showTrustedContacts = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
         ) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ScamColors.OnMonoAccent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.People, contentDescription = null, tint = ScamColors.OnMonoAccent, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.size(6.dp))
             Text(
-                text = AppUiLang.t("Ask Shield AI", "Shield AI से पूछें"),
+                text = AppUiLang.t(
+                    "Trusted Contacts ($trustedCount)",
+                    "भरोसेमंद संपर्क ($trustedCount)"
+                ),
                 color = ScamColors.OnMonoAccent,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp

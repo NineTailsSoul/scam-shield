@@ -59,7 +59,7 @@ class GeminiLiveAnalyzer {
     companion object {
         const val LIVE_MODEL_NAME = "gemini-4-live"
         private const val TOOL_NAME = "report_scam_assessment"
-        private const val EVAL_NUDGE_INTERVAL_MS = 4500L
+        private const val EVAL_NUDGE_INTERVAL_MS = 7000L
     }
 
     private val reportTool = FunctionDeclaration(
@@ -89,8 +89,9 @@ class GeminiLiveAnalyzer {
                - KYC expired, SIM block, bank account freeze/close threat
                - Police, CBI, Customs, FedEx, or "digital arrest" threat
                - Remote screen-share apps (AnyDesk, TeamViewer, RustDesk) or UPI collect/QR payment
-            6. DELIVERY: Use risk="delivery" ONLY if no fraud signs exist and caller is a courier/food/cab/service agent.
-            7. Language for `reason` and `question_to_ask`: $languageHint.
+            6. DELIVERY: Use risk="delivery" ONLY if NO fraud signs exist AND the caller clearly states an active parcel, food, cab, or technician delivery (do not confuse similar words like "tomato" unless they actually say they are delivering an order). If a delivery caller asks for bank OTP, PIN, or UPI money/fee, immediately mark risk="high".
+            7. STABILITY: If the situation and risk have NOT changed since your last call, keep `question_to_ask` and `reason` unchanged instead of rewording them.
+            8. Language for `reason` and `question_to_ask`: $languageHint.
         """.trimIndent()
     }
 
@@ -167,11 +168,11 @@ class GeminiLiveAnalyzer {
                     while (isActive && isRunning) {
                         delay(EVAL_NUDGE_INTERVAL_MS)
                         val elapsedSinceTool = System.currentTimeMillis() - lastToolCallMillis
-                        if (isRunning && hasNewAudioSinceLastEval && elapsedSinceTool >= 3000L) {
+                        if (isRunning && hasNewAudioSinceLastEval && elapsedSinceTool >= 5500L) {
                             hasNewAudioSinceLastEval = false
                             try {
                                 activeSession.send(
-                                    "Evaluate the latest call audio for scam signs (OTP, lottery/prize, KYC, threat, delivery) and call $TOOL_NAME now.",
+                                    "Check the latest call audio. Only change risk or question_to_ask if there is a new scam sign, delivery context, or claim; otherwise repeat the same question_to_ask in $TOOL_NAME.",
                                     turnComplete = true
                                 )
                             } catch (_: Exception) {

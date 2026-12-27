@@ -57,6 +57,10 @@ class CallAudioService : Service() {
         const val EXTRA_CALL_NUMBER = "call_number"
         const val EXTRA_LANGUAGE = "language"
 
+        @Volatile
+        var isServiceRunning: Boolean = false
+            private set
+
         fun preConnectAi(ctx: Context, number: String = "") {
             val intent = Intent(ctx, CallAudioService::class.java).apply {
                 action = ACTION_PRECONNECT_AI
@@ -119,6 +123,7 @@ class CallAudioService : Service() {
         }
 
         fun stop(ctx: Context) {
+            if (!isServiceRunning) return
             val intent = Intent(ctx, CallAudioService::class.java).apply {
                 action = ACTION_STOP_AUDIO
             }
@@ -230,6 +235,7 @@ class CallAudioService : Service() {
     }
 
     private fun startAsForeground() {
+        isServiceRunning = true
         val notif = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -306,6 +312,7 @@ class CallAudioService : Service() {
 
         aiProtectionUsed = false
         activeNumber = ""
+        isServiceRunning = false
 
         if (showSummary && wasProtected && number.isNotBlank()) {
             ScamHistoryStore.add(this, number, finalAssessment.risk, finalAssessment.reason)
@@ -317,6 +324,7 @@ class CallAudioService : Service() {
     }
 
     override fun onDestroy() {
+        isServiceRunning = false
         speakerRetryJob?.cancel()
         captureManager.onAudioChunk = null
         captureManager.stop()

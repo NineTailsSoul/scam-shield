@@ -191,6 +191,7 @@ class spf { // for namespace only
         var isAutoProtectOnPickup by bool("auto_protect_on_pickup", false)
         var aiLanguage by str("ai_language", "English / Hindi / Hinglish")
         var uiPalette by str("ui_palette", "WARM_PAPER_LIGHT")
+        var popupAutoHideSeconds by int("popup_auto_hide_seconds", 0)
         var isSmsEnabled by bool("sms_enable")
         var isMmsEnabled by bool("mms_enable")
 

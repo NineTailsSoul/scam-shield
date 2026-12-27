@@ -34,9 +34,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PlayArrow
@@ -50,8 +49,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,12 +79,14 @@ import com.scamshield.app.service.ai.ScamRiskLevel
 import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.spf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 enum class OverlayMode {
     HIDDEN,
+    EDGE_PILL,      // Minimal side button (Trusted contacts or after timer expires); tap anytime mid-call to start AI
     PROMPT_PROTECT,
     LIVE_AI,
     PAUSED,
@@ -111,16 +114,16 @@ private class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
 }
 
 /**
- * Minimal monochromatic floating overlay shown on top of the active call screen.
- * - Supports Stop AI mid-call without hanging up
- * - Supports instant Hindi / English / Hinglish switching
- * - Supports Blue/Silver (Low), Orange (Delivery), Red (High), Grey (Unknown)
+ * Floating call overlay positioned cleanly below caller photo/name/number
+ * (or collapsed to an unobtrusive right-edge pill).
  */
 object CallOverlayManager {
 
     private var composeView: ComposeView? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
     private var windowManager: WindowManager? = null
+    private var windowParams: WindowManager.LayoutParams? = null
+    private var hasUserDragged = false
 
     private val overlayMode = MutableStateFlow(OverlayMode.HIDDEN)
     val overlayModeFlow: StateFlow<OverlayMode> = overlayMode.asStateFlow()
@@ -131,16 +134,26 @@ object CallOverlayManager {
     private val currentLanguage = MutableStateFlow("English / Hindi / Hinglish")
     val currentLanguageFlow: StateFlow<String> = currentLanguage.asStateFlow()
 
+    private val autoHideSeconds = MutableStateFlow(0)
+    val autoHideSecondsFlow: StateFlow<Int> = autoHideSeconds.asStateFlow()
+
     @SuppressLint("ClickableViewAccessibility")
     fun show(ctx: Context, number: String, mode: OverlayMode) {
         if (!Permission.showOverlay.check(ctx)) return
+        val appCtx = ctx.applicationContext
+        val spfGlobal = spf.Global(appCtx)
+
         callerNumber.value = number.ifBlank { "Unknown caller" }
         overlayMode.value = mode
-        currentLanguage.value = spf.Global(ctx).aiLanguage
+        currentLanguage.value = spfGlobal.aiLanguage
+        autoHideSeconds.value = spfGlobal.popupAutoHideSeconds
+        hasUserDragged = false
 
-        if (composeView != null) return
+        if (composeView != null) {
+            updateWindowPlacement(appCtx, isCompact = (mode == OverlayMode.EDGE_PILL))
+            return
+        }
 
-        val appCtx = ctx.applicationContext
         val wm = appCtx.getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
 
@@ -151,11 +164,9 @@ object CallOverlayManager {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = 0
-            y = 480
-        }
+        )
+        applyPlacement(appCtx, params, isCompact = (mode == OverlayMode.EDGE_PILL))
+        windowParams = params
 
         val owner = OverlayLifecycleOwner().apply { onCreate() }
         lifecycleOwner = owner
@@ -177,8 +188,17 @@ object CallOverlayManager {
                         touchY = event.rawY
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = initialX + (event.rawX - touchX).toInt()
-                        params.y = initialY + (event.rawY - touchY).toInt()
+                        val dx = (event.rawX - touchX).toInt()
+                        val dy = (event.rawY - touchY).toInt()
+                        if (kotlin.math.abs(dx) > 10 || kotlin.math.abs(dy) > 10) {
+                            hasUserDragged = true
+                        }
+                        params.x = if ((params.gravity and Gravity.END) == Gravity.END) {
+                            initialX - dx
+                        } else {
+                            initialX + dx
+                        }
+                        params.y = initialY + dy
                         try {
                             wm.updateViewLayout(this, params)
                         } catch (_: Exception) {
@@ -208,11 +228,17 @@ object CallOverlayManager {
                             currentLanguage.value = lang
                             CallAudioService.switchLanguage(appCtx, lang)
                         },
+                        onCollapseToEdge = {
+                            overlayMode.value = OverlayMode.EDGE_PILL
+                        },
                         onDismiss = {
                             hide(appCtx)
                         },
                         onCutCall = {
                             cutCall(appCtx)
+                        },
+                        onCompactStateChanged = { isCompact ->
+                            updateWindowPlacement(appCtx, isCompact)
                         }
                     )
                 }
@@ -224,19 +250,48 @@ object CallOverlayManager {
             wm.addView(view, params)
         } catch (_: Exception) {
             composeView = null
+            windowParams = null
             owner.onDestroy()
             lifecycleOwner = null
         }
     }
 
+    private fun applyPlacement(ctx: Context, params: WindowManager.LayoutParams, isCompact: Boolean) {
+        val screenHeight = ctx.resources.displayMetrics.heightPixels.coerceAtLeast(1280)
+        if (isCompact) {
+            params.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            params.x = 16
+            params.y = 80
+        } else {
+            params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            params.x = 0
+            // Lower half below caller photo/name/number, above bottom end-call button
+            params.y = (screenHeight * 0.50f).toInt()
+        }
+    }
+
+    private fun updateWindowPlacement(ctx: Context, isCompact: Boolean) {
+        val view = composeView ?: return
+        val params = windowParams ?: return
+        if (!hasUserDragged) {
+            applyPlacement(ctx, params, isCompact)
+            try {
+                windowManager?.updateViewLayout(view, params)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun hide(ctx: Context) {
         overlayMode.value = OverlayMode.HIDDEN
+        hasUserDragged = false
         val view = composeView ?: return
         try {
             windowManager?.removeView(view)
         } catch (_: Exception) {
         }
         composeView = null
+        windowParams = null
         lifecycleOwner?.onDestroy()
         lifecycleOwner = null
     }
@@ -259,18 +314,62 @@ private fun CallPopupOverlayContent(
     onStartProtect: () -> Unit,
     onPauseAi: () -> Unit,
     onSwitchLang: (String) -> Unit,
+    onCollapseToEdge: () -> Unit,
     onDismiss: () -> Unit,
     onCutCall: () -> Unit,
+    onCompactStateChanged: (Boolean) -> Unit,
 ) {
     val mode by CallOverlayManager.overlayModeFlow.collectAsState()
     val number by CallOverlayManager.callerNumberFlow.collectAsState()
     val activeLang by CallOverlayManager.currentLanguageFlow.collectAsState()
+    val timerTotalSec by CallOverlayManager.autoHideSecondsFlow.collectAsState()
     val assessment by ScamAnalyzerState.assessment.collectAsState()
     var minimized by remember { mutableStateOf(false) }
+    var remainingSec by remember { mutableIntStateOf(0) }
 
     if (mode == OverlayMode.HIDDEN) return
 
+    // Always surface popup if HIGH fraud is detected
+    LaunchedEffect(assessment.risk) {
+        if (assessment.risk == ScamRiskLevel.HIGH && minimized) {
+            minimized = false
+        }
+    }
+
+    // Reset minimized when explicitly returning to prompt/live from edge pill
+    LaunchedEffect(mode) {
+        if (mode == OverlayMode.PROMPT_PROTECT || mode == OverlayMode.LIVE_AI) {
+            minimized = false
+        }
+    }
+
+    val isCompact = mode == OverlayMode.EDGE_PILL || minimized
+    LaunchedEffect(isCompact) {
+        onCompactStateChanged(isCompact)
+    }
+
+    // Popup auto-hide countdown (never hides HIGH fraud alerts)
+    LaunchedEffect(mode, minimized, timerTotalSec, assessment.risk) {
+        if (timerTotalSec <= 0 || isCompact || mode == OverlayMode.PAUSED ||
+            (mode == OverlayMode.LIVE_AI && assessment.risk == ScamRiskLevel.HIGH)
+        ) {
+            remainingSec = 0
+            return@LaunchedEffect
+        }
+        remainingSec = timerTotalSec
+        while (remainingSec > 0) {
+            delay(1000L)
+            remainingSec -= 1
+        }
+        if (mode == OverlayMode.PROMPT_PROTECT) {
+            onCollapseToEdge()
+        } else if (mode == OverlayMode.LIVE_AI && assessment.risk != ScamRiskLevel.HIGH) {
+            minimized = true
+        }
+    }
+
     val targetRiskColor = when {
+        mode == OverlayMode.EDGE_PILL -> ScamColors.MonoAccent
         mode == OverlayMode.PROMPT_PROTECT -> ScamColors.MonoAccent
         mode == OverlayMode.PAUSED -> ScamColors.GreyUnknown
         assessment.risk == ScamRiskLevel.LOW -> ScamColors.MonoAccent
@@ -295,16 +394,71 @@ private fun CallPopupOverlayContent(
         label = "pulseAlpha"
     )
 
+    // Compact Edge Pill (trusted contacts, minimized, or timer expired)
+    if (isCompact) {
+        val pillLabel = when (mode) {
+            OverlayMode.EDGE_PILL -> "AI"
+            OverlayMode.PAUSED -> "Off"
+            OverlayMode.LIVE_AI -> when (assessment.risk) {
+                ScamRiskLevel.HIGH -> "FRAUD"
+                ScamRiskLevel.DELIVERY -> "Parcel"
+                ScamRiskLevel.LOW -> "Safe"
+                ScamRiskLevel.UNKNOWN -> "AI"
+            }
+            else -> "AI"
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(ScamColors.SurfaceCard.copy(alpha = 0.94f))
+                .border(1.5.dp, riskColor, RoundedCornerShape(24.dp))
+                .clickable {
+                    if (mode == OverlayMode.EDGE_PILL) {
+                        onStartProtect()
+                    } else {
+                        minimized = false
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (mode == OverlayMode.LIVE_AI) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .alpha(pulseAlpha)
+                        .clip(CircleShape)
+                        .background(riskColor)
+                )
+            }
+            Icon(
+                imageVector = if (mode == OverlayMode.EDGE_PILL) Icons.Filled.Shield else riskIcon,
+                contentDescription = "Scam Shield",
+                tint = riskColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = pillLabel,
+                color = riskColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        return
+    }
+
+    // Expanded Compact Card (positioned below caller photo/name/number)
     Column(
         modifier = Modifier
-            .widthIn(min = 300.dp, max = 350.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(ScamColors.SurfaceCard.copy(alpha = 0.97f))
-            .border(1.dp, riskColor.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .widthIn(min = 286.dp, max = 336.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(ScamColors.SurfaceCard.copy(alpha = 0.96f))
+            .border(1.dp, riskColor.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Minimal Monochrome Top Bar
+        // Minimal Top Header Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -332,7 +486,7 @@ private fun CallPopupOverlayContent(
                     },
                     contentDescription = riskLabel,
                     tint = riskColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Column {
                     Text(
@@ -342,203 +496,208 @@ private fun CallPopupOverlayContent(
                             else -> riskLabel
                         },
                         color = riskColor,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = number,
+                        text = if (remainingSec > 0) "$number · ${remainingSec}s" else number,
                         color = ScamColors.TextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     )
                 }
             }
             IconButton(
-                onClick = { minimized = !minimized },
-                modifier = Modifier.size(28.dp)
+                onClick = { minimized = true },
+                modifier = Modifier.size(26.dp)
             ) {
                 Icon(
-                    imageVector = if (minimized) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                    contentDescription = "Minimize",
-                    tint = ScamColors.TextSecondary
+                    imageVector = Icons.Filled.CloseFullscreen,
+                    contentDescription = "Minimize to edge button",
+                    tint = ScamColors.TextSecondary,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
 
-        if (!minimized) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                when (mode) {
-                    OverlayMode.PROMPT_PROTECT -> {
+        when (mode) {
+            OverlayMode.PROMPT_PROTECT -> {
+                Text(
+                    text = "Check this call with live AI? (Auto-enables speaker unless Root Mode is on)",
+                    color = ScamColors.TextPrimary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onCollapseToEdge,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Later", color = ScamColors.TextSecondary, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = onStartProtect,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
+                    ) {
+                        Text("Protect", color = ScamColors.OnMonoAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            OverlayMode.PAUSED -> {
+                Text(
+                    text = "AI listening stopped. Your call is still active.",
+                    color = ScamColors.TextSecondary,
+                    fontSize = 12.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Hide", color = ScamColors.TextSecondary, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = onStartProtect,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ScamColors.OnMonoAccent, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Resume", color = ScamColors.OnMonoAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            else -> {
+                // In-popup Language Toggle (EN | हिं | Mix)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "AI Lang:",
+                        color = ScamColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                    val chips = listOf(
+                        "English" to "EN",
+                        "Hindi" to "हिं",
+                        "English / Hindi / Hinglish" to "Mix"
+                    )
+                    chips.forEach { (full, short) ->
+                        val selected = activeLang == full
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) ScamColors.MonoAccent else ScamColors.SurfaceElevated)
+                                .clickable { onSwitchLang(full) }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = short,
+                                color = if (selected) ScamColors.OnMonoAccent else ScamColors.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Reason
+                Text(
+                    text = assessment.reason,
+                    color = ScamColors.TextPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+
+                // "Ask them this" question box
+                if (assessment.questionToAsk.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ScamColors.SurfaceElevated)
+                            .padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            text = "Start AI call protection? (Speaker turns on unless Root Mode is active.)",
+                            text = "Ask them this:",
+                            color = ScamColors.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = assessment.questionToAsk,
                             color = ScamColors.TextPrimary,
                             fontSize = 13.sp,
-                            lineHeight = 18.sp
+                            fontWeight = FontWeight.Medium
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Dismiss", color = ScamColors.TextSecondary)
-                            }
-                            Button(
-                                onClick = onStartProtect,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-                            ) {
-                                Text("Protect", color = ScamColors.OnMonoAccent, fontWeight = FontWeight.Bold)
-                            }
-                        }
                     }
+                }
 
-                    OverlayMode.PAUSED -> {
-                        Text(
-                            text = "AI listening stopped. Your call is still active.",
-                            color = ScamColors.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Hide", color = ScamColors.TextSecondary)
-                            }
-                            Button(
-                                onClick = onStartProtect,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ScamColors.MonoAccent)
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ScamColors.OnMonoAccent, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Resume", color = ScamColors.OnMonoAccent, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                // Always show in RED state
+                if (assessment.risk == ScamRiskLevel.HIGH) {
+                    Text(
+                        text = "Do not share OTP, PIN or password.",
+                        color = ScamColors.RedDanger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ScamColors.RedDanger.copy(alpha = 0.14f))
+                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+
+                // Stop AI (keep call) + Cut Call
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPauseAi,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Filled.MicOff, contentDescription = null, tint = ScamColors.TextSecondary, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Stop AI", color = ScamColors.TextPrimary, fontSize = 12.sp)
                     }
-
-                    else -> {
-                        // In-popup Language Toggle (EN | हिं | Mix)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "AI Lang:",
-                                color = ScamColors.TextSecondary,
-                                fontSize = 11.sp
-                            )
-                            val chips = listOf(
-                                "English" to "EN",
-                                "Hindi" to "हिं",
-                                "English / Hindi / Hinglish" to "Mix"
-                            )
-                            chips.forEach { (full, short) ->
-                                val selected = activeLang == full
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) ScamColors.MonoAccent else ScamColors.SurfaceElevated)
-                                        .clickable { onSwitchLang(full) }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = short,
-                                        color = if (selected) ScamColors.OnMonoAccent else ScamColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-
-                        // Reason
-                        Text(
-                            text = assessment.reason,
-                            color = ScamColors.TextPrimary,
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp
-                        )
-
-                        // "Ask them this" question box
-                        if (assessment.questionToAsk.isNotBlank()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ScamColors.SurfaceElevated)
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "Ask them this:",
-                                    color = ScamColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = assessment.questionToAsk,
-                                    color = ScamColors.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-
-                        // Always show in RED state
-                        if (assessment.risk == ScamRiskLevel.HIGH) {
-                            Text(
-                                text = "Do not share OTP, PIN or password.",
-                                color = ScamColors.RedDanger,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ScamColors.RedDanger.copy(alpha = 0.14f))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
-                        }
-
-                        // Stop AI (keep call) + Cut Call
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onPauseAi,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(Icons.Filled.MicOff, contentDescription = null, tint = ScamColors.TextSecondary, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Stop AI", color = ScamColors.TextPrimary, fontSize = 13.sp)
-                            }
-                            Button(
-                                onClick = onCutCall,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ScamColors.RedDanger)
-                            ) {
-                                Icon(Icons.Filled.CallEnd, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Cut Call", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                    Button(
+                        onClick = onCutCall,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ScamColors.RedDanger)
+                    ) {
+                        Icon(Icons.Filled.CallEnd, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Cut Call", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

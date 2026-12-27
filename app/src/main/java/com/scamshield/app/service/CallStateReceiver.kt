@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
+import com.scamshield.app.db.TrustedContactsStore
 import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.ui.scamshield.CallOverlayManager
 import com.scamshield.app.ui.scamshield.OverlayMode
@@ -19,6 +20,11 @@ import com.scamshield.app.util.logi
 import com.scamshield.app.util.spf
 
 class CallStateReceiver : BroadcastReceiver() {
+    companion object {
+        @Volatile
+        private var lastCallNumber: String = ""
+    }
+
     private var handler: Handler = Handler(Looper.getMainLooper())
 
     // Don't block calls that are not marked to block in CallScreenService.
@@ -57,12 +63,18 @@ class CallStateReceiver : BroadcastReceiver() {
                     logi("RINGING")
 
                     // 1. Blocked by "Answer+HangUp"?
-                    val currNumber = extractNumber(intent)
+                    val rawNumber = extractNumber(intent)
+                    if (rawNumber.isNotBlank()) lastCallNumber = rawNumber
+                    val currNumber = rawNumber.ifBlank { lastCallNumber }
 
                     val block = shouldBlock(ctx, currNumber)
                     if (block) {
                         answerCall(ctx)
-                    } else if (spf.Global(ctx).isGloballyEnabled && Permission.recordAudio.check(ctx)) {
+                    } else if (
+                        spf.Global(ctx).isGloballyEnabled &&
+                        Permission.recordAudio.check(ctx) &&
+                        !TrustedContactsStore.isTrusted(ctx, currNumber)
+                    ) {
                         try {
                             CallAudioService.preConnectAi(ctx, currNumber)
                         } catch (_: Exception) {
@@ -81,7 +93,10 @@ class CallStateReceiver : BroadcastReceiver() {
                     }
 
                     // 2. Hang-up the call after "hang-up-delay" seconds
-                    val currNumber = extractNumber(intent)
+                    val rawNumber = extractNumber(intent)
+                    if (rawNumber.isNotBlank()) lastCallNumber = rawNumber
+                    val currNumber = rawNumber.ifBlank { lastCallNumber }
+
                     val block = shouldBlock(ctx, currNumber)
                     if (block) {
                         // Schedule a delayed hang-up task.
@@ -92,28 +107,34 @@ class CallStateReceiver : BroadcastReceiver() {
                         }, delay)
                     } else if (spf.Global(ctx).isGloballyEnabled && Permission.recordAudio.check(ctx)) {
                         val spfGlobal = spf.Global(ctx)
-                        val autoStart = spfGlobal.isAutoProtectOnPickup || spfGlobal.isAudioTestAutoStart
-                        if (autoStart) {
-                            CallOverlayManager.show(ctx, currNumber, OverlayMode.LIVE_AI)
-                            try {
-                                CallAudioService.startAiProtection(
-                                    ctx,
-                                    mode = AudioTestState.selectedMode.value,
-                                    rootMode = spfGlobal.isRootMode,
-                                    number = currNumber
-                                )
-                            } catch (_: Exception) {
-                            }
+                        val isTrusted = TrustedContactsStore.isTrusted(ctx, currNumber)
+                        if (isTrusted) {
+                            // Trusted caller: keep screen clear, show only compact side button for optional mid-call AI start
+                            CallOverlayManager.show(ctx, currNumber, OverlayMode.EDGE_PILL)
                         } else {
-                            CallOverlayManager.show(ctx, currNumber, OverlayMode.PROMPT_PROTECT)
+                            val autoStart = spfGlobal.isAutoProtectOnPickup || spfGlobal.isAudioTestAutoStart
+                            if (autoStart) {
+                                CallOverlayManager.show(ctx, currNumber, OverlayMode.LIVE_AI)
+                                try {
+                                    CallAudioService.startAiProtection(
+                                        ctx,
+                                        mode = AudioTestState.selectedMode.value,
+                                        rootMode = spfGlobal.isRootMode,
+                                        number = currNumber
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            } else {
+                                CallOverlayManager.show(ctx, currNumber, OverlayMode.PROMPT_PROTECT)
+                            }
                         }
                     }
                 }
 
                 // This is triggered when any call ends
                 TelephonyManager.EXTRA_STATE_IDLE -> {
-//                    val currNumber = extractNumber(intent)
                     logi("IDLE")
+                    lastCallNumber = ""
                     AudioTestState.setInCall(false)
                     CallOverlayManager.hide(ctx)
                     try {

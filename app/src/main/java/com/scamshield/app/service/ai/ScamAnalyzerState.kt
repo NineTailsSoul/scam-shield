@@ -95,23 +95,70 @@ object ScamAnalyzerState {
 
     fun update(newAssessment: ScamAssessment) {
         val current = _assessment.value
+
+        // When HIGH risk is already latched, never downgrade on this call.
         if (current.risk == ScamRiskLevel.HIGH && newAssessment.isConnected) {
             if (newAssessment.risk != ScamRiskLevel.HIGH) {
-                // Caller tried to talk their way out or switch story -> raise fraud signal count!
+                val riskTag = newAssessment.risk.name.lowercase()
+                val marker = "Story changed to $riskTag"
+                val alreadyNoted = current.reason.contains(marker)
+                val updatedReason = if (alreadyNoted) {
+                    current.reason
+                } else {
+                    "${current.reason} ($marker)".take(140)
+                }
                 _assessment.value = current.copy(
-                    fraudSignals = current.fraudSignals + 1,
-                    reason = "${current.reason} (Story changed to ${newAssessment.risk.name.lowercase()})".take(140)
-                )
-                return
-            } else {
-                // Additional fraud signal detected -> increment confirmation count
-                _assessment.value = newAssessment.copy(
-                    fraudSignals = current.fraudSignals + 1
+                    fraudSignals = if (alreadyNoted) current.fraudSignals else current.fraudSignals + 1,
+                    reason = updatedReason,
                 )
                 return
             }
+
+            // Same HIGH topic repeated by periodic nudge -> keep text & signal count completely stable.
+            if (isSameTopic(current.reason, newAssessment.reason)) {
+                return
+            }
+
+            // Genuinely new fraud tactic heard -> raise signal count and update reason, keep question stable unless blank.
+            _assessment.value = newAssessment.copy(
+                fraudSignals = current.fraudSignals + 1,
+                questionToAsk = current.questionToAsk.ifBlank { newAssessment.questionToAsk },
+            )
+            return
         }
+
+        // Prevent "Ask them this" and reason from flickering on repeated nudges within the same risk level.
+        if (
+            current.isConnected &&
+            newAssessment.isConnected &&
+            current.risk == newAssessment.risk &&
+            current.risk != ScamRiskLevel.UNKNOWN
+        ) {
+            _assessment.value = current.copy(
+                reason = current.reason.ifBlank { newAssessment.reason },
+                questionToAsk = current.questionToAsk.ifBlank { newAssessment.questionToAsk },
+            )
+            return
+        }
+
         _assessment.value = newAssessment
+    }
+
+    private fun isSameTopic(first: String, second: String): Boolean {
+        val wordsA = tokenize(first)
+        val wordsB = tokenize(second)
+        if (wordsA.isEmpty() || wordsB.isEmpty()) return true
+        val intersection = wordsA.intersect(wordsB).size
+        val smaller = minOf(wordsA.size, wordsB.size)
+        return intersection * 2 >= smaller
+    }
+
+    private fun tokenize(text: String): Set<String> {
+        return text.lowercase()
+            .replace(Regex("[^a-z0-9\\u0900-\\u097F\\s]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 3 }
+            .toSet()
     }
 
     fun markDisconnected(reason: String = "No internet or AI connection lost") {

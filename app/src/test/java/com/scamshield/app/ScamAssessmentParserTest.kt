@@ -81,4 +81,27 @@ class ScamAssessmentParserTest {
         assertEquals(3, ScamAnalyzerState.assessment.value.fraudSignals)
         ScamAnalyzerState.reset()
     }
+
+    @Test
+    fun `repeated nudges with same risk keep questionToAsk stable`() {
+        ScamAnalyzerState.reset()
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("low", "Caller greeting user", "Ask their full name", isConnected = true)
+        )
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("low", "Casual conversation continues", "Ask why they called today", isConnected = true)
+        )
+        assertEquals("Ask their full name", ScamAnalyzerState.assessment.value.questionToAsk)
+        assertEquals("Caller greeting user", ScamAnalyzerState.assessment.value.reason)
+
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("high", "Asking for bank OTP", "Hang up immediately", isConnected = true)
+        )
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("high", "Still asking for OTP code", "Refuse to share code", isConnected = true)
+        )
+        assertEquals("Hang up immediately", ScamAnalyzerState.assessment.value.questionToAsk)
+        assertEquals(1, ScamAnalyzerState.assessment.value.fraudSignals)
+        ScamAnalyzerState.reset()
+    }
 }

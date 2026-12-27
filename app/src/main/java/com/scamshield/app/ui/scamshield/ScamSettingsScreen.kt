@@ -20,6 +20,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +46,7 @@ fun ScamSettingsScreen(
 
     var autoProtect by remember { mutableStateOf(spfGlobal.isAutoProtectOnPickup) }
     var rootMode by remember { mutableStateOf(spfGlobal.isRootMode) }
+    var popupTimerSec by remember { mutableIntStateOf(spfGlobal.popupAutoHideSeconds) }
     var selectedLang by remember { mutableStateOf(spfGlobal.aiLanguage) }
     var isHindiUi by remember { mutableStateOf(AppUiLang.isHindi.value) }
     var isDarkTheme by remember { mutableStateOf(ScamThemeState.palette.isDark) }
@@ -94,6 +96,44 @@ fun ScamSettingsScreen(
                     AudioTestState.setRootMode(it)
                 }
             )
+        }
+
+        // Popup Auto-Hide Timer
+        SettingsCard(title = AppUiLang.t("Popup Auto-Hide Timer", "पॉपअप टाइमर")) {
+            val timerChoices = listOf(
+                0 to "Always stay visible",
+                15 to "15 seconds",
+                30 to "30 seconds",
+                60 to "1 minute",
+                120 to "2 minutes",
+            )
+            timerChoices.forEach { (sec, label) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            popupTimerSec = sec
+                            spfGlobal.popupAutoHideSeconds = sec
+                        }
+                        .padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = popupTimerSec == sec,
+                        onClick = {
+                            popupTimerSec = sec
+                            spfGlobal.popupAutoHideSeconds = sec
+                        },
+                        colors = RadioButtonDefaults.colors(selectedColor = ScamColors.MonoAccent)
+                    )
+                    Text(
+                        text = label,
+                        color = ScamColors.TextPrimary,
+                        fontSize = 14.sp
+                    )
+                }
+            }
         }
 
         // Appearance (Warm Paper Light / Monochrome Dark)
