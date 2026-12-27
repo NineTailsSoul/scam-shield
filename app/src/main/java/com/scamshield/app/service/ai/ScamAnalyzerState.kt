@@ -27,7 +27,7 @@ data class ScamAssessment(
                 fraudSignals == 2 -> "Likely Fraud (2 signals)"
                 else -> "Likely fraud"
             }
-            ScamRiskLevel.UNKNOWN -> "Cannot hear / No internet"
+            ScamRiskLevel.UNKNOWN -> if (isConnected) "Listening..." else "Cannot hear / No internet"
         }
 
     val warningBanner: String?

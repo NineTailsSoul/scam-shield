@@ -15,13 +15,16 @@ import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.liveGenerationConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.UnknownHostException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -56,10 +59,16 @@ class GeminiLiveAnalyzer {
     @Volatile
     private var lastToolCallMillis = 0L
 
+    @Volatile
+    private var generation = 0L
+
+    @Volatile
+    private var activeLanguage = ""
+
     companion object {
         const val LIVE_MODEL_NAME = "gemini-4-live"
         private const val TOOL_NAME = "report_scam_assessment"
-        private const val EVAL_NUDGE_INTERVAL_MS = 7000L
+        private const val EVAL_NUDGE_INTERVAL_MS = 3500L
     }
 
     private val reportTool = FunctionDeclaration(
@@ -96,8 +105,13 @@ class GeminiLiveAnalyzer {
     }
 
     fun start(scope: CoroutineScope, languageHint: String = "English / Hindi / Hinglish") {
-        if (isRunning && session != null) return
+        // Reuse already-connecting or live session (for example, preConnect on ring -> pickup)
+        if (isRunning && activeLanguage == languageHint && (session != null || connectJob?.isActive == true)) {
+            return
+        }
         stop()
+        val myGen = ++generation
+        activeLanguage = languageHint
         isRunning = true
         hasNewAudioSinceLastEval = false
         lastToolCallMillis = 0L
@@ -110,29 +124,72 @@ class GeminiLiveAnalyzer {
             )
         )
 
-        val channel = Channel<ByteArray>(capacity = 32)
+        val channel = Channel<ByteArray>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         audioChannel = channel
 
         connectJob = scope.launch(Dispatchers.IO) {
             try {
-                ScamReportRepository.ensureSignedIn()
+                var activeSession: LiveSession? = null
+                var lastConnectError: Exception? = null
+                val retryDelays = longArrayOf(1500L, 3000L, 4500L)
 
-                val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
-                    modelName = LIVE_MODEL_NAME,
-                    generationConfig = liveGenerationConfig {
-                        responseModality = ResponseModality.AUDIO
-                    },
-                    tools = listOf(Tool.functionDeclarations(listOf(reportTool))),
-                    systemInstruction = content {
-                        text(buildSystemPrompt(languageHint))
+                for (attempt in 0..retryDelays.size) {
+                    if (!isActive || !isRunning || myGen != generation) return@launch
+                    try {
+                        ScamReportRepository.ensureSignedIn()
+
+                        val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
+                            modelName = LIVE_MODEL_NAME,
+                            generationConfig = liveGenerationConfig {
+                                responseModality = ResponseModality.AUDIO
+                            },
+                            tools = listOf(Tool.functionDeclarations(listOf(reportTool))),
+                            systemInstruction = content {
+                                text(buildSystemPrompt(languageHint))
+                            }
+                        )
+
+                        val candidate = liveModel.connect()
+                        if (!isActive || !isRunning || myGen != generation) {
+                            try {
+                                candidate.close()
+                            } catch (_: Exception) {
+                            }
+                            return@launch
+                        }
+                        activeSession = candidate
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastConnectError = e
+                        Log.w("ScamShieldAI", "Live connect attempt ${attempt + 1} failed", e)
+                        if (attempt < retryDelays.size && isActive && isRunning && myGen == generation) {
+                            ScamAnalyzerState.update(
+                                ScamAssessment(
+                                    risk = ScamRiskLevel.UNKNOWN,
+                                    reason = "Connecting to AI (retry ${attempt + 1})...",
+                                    isConnected = false,
+                                )
+                            )
+                            delay(retryDelays[attempt])
+                        }
                     }
-                )
+                }
 
-                val activeSession = liveModel.connect()
-                if (!isActive || !isRunning) {
-                    activeSession.close()
+                if (activeSession == null) {
+                    if (isActive && isRunning && myGen == generation) {
+                        val err = lastConnectError
+                        val msg = if (err is UnknownHostException) {
+                            "No internet / DNS unavailable"
+                        } else {
+                            "Cannot reach AI: ${err?.javaClass?.simpleName ?: "Error"}: ${err?.localizedMessage?.take(80) ?: "unknown"}"
+                        }
+                        ScamAnalyzerState.markDisconnected(msg)
+                    }
                     return@launch
                 }
+
                 session = activeSession
 
                 ScamAnalyzerState.update(
@@ -147,7 +204,7 @@ class GeminiLiveAnalyzer {
                 sendJob = launch(Dispatchers.IO) {
                     try {
                         for (pcm in channel) {
-                            if (!isRunning) break
+                            if (!isRunning || myGen != generation) break
                             activeSession.sendAudioRealtime(
                                 InlineData(
                                     data = pcm,
@@ -155,26 +212,29 @@ class GeminiLiveAnalyzer {
                                 )
                             )
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
-                        if (isRunning) {
+                        if (isRunning && myGen == generation) {
                             ScamAnalyzerState.markDisconnected("Audio stream disconnected")
                         }
                     }
                 }
 
-                // Periodic evaluation nudge using official LiveSession.send(text, turnComplete = true)
-                // Ensures Gemini evaluates continuous speech & calls report_scam_assessment instead of waiting silently.
+                // Periodic evaluation prompt so Gemini promptly calls report_scam_assessment on live audio
                 nudgeJob = launch(Dispatchers.IO) {
-                    while (isActive && isRunning) {
+                    while (isActive && isRunning && myGen == generation) {
                         delay(EVAL_NUDGE_INTERVAL_MS)
                         val elapsedSinceTool = System.currentTimeMillis() - lastToolCallMillis
-                        if (isRunning && hasNewAudioSinceLastEval && elapsedSinceTool >= 5500L) {
+                        if (isRunning && myGen == generation && hasNewAudioSinceLastEval && elapsedSinceTool >= 2500L) {
                             hasNewAudioSinceLastEval = false
                             try {
                                 activeSession.send(
-                                    "Check the latest call audio. Only change risk or question_to_ask if there is a new scam sign, delivery context, or claim; otherwise repeat the same question_to_ask in $TOOL_NAME.",
+                                    "Analyze the call audio you just heard and call $TOOL_NAME immediately with risk, reason, and question_to_ask.",
                                     turnComplete = true
                                 )
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (_: Exception) {
                             }
                         }
@@ -184,25 +244,30 @@ class GeminiLiveAnalyzer {
                 receiveJob = launch(Dispatchers.IO) {
                     try {
                         activeSession.receive().collect { message ->
+                            if (!isRunning || myGen != generation) return@collect
                             if (message is LiveServerToolCall) {
                                 handleToolCall(activeSession, message)
                             }
                         }
-                        if (isRunning) {
+                        if (isRunning && myGen == generation) {
                             ScamAnalyzerState.markDisconnected("AI connection closed")
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Log.e("ScamShieldAI", "Live receive error", e)
-                        if (isRunning) {
+                        if (isRunning && myGen == generation) {
                             ScamAnalyzerState.markDisconnected(
                                 "AI disconnected: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(80) ?: "unknown"}"
                             )
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("ScamShieldAI", "Live connect error", e)
-                if (isRunning) {
+                if (isRunning && myGen == generation) {
                     ScamAnalyzerState.markDisconnected(
                         "Cannot reach AI: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(80) ?: "unknown"}"
                     )
@@ -249,7 +314,9 @@ class GeminiLiveAnalyzer {
     }
 
     fun stop() {
+        generation++
         isRunning = false
+        activeLanguage = ""
         hasNewAudioSinceLastEval = false
         audioChannel?.close()
         audioChannel = null

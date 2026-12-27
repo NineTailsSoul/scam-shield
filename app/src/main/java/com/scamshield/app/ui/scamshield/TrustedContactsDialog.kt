@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -39,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,7 +59,6 @@ import com.scamshield.app.db.TrustedContact
 import com.scamshield.app.db.TrustedContactsStore
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.PermissionWrapper
-import com.scamshield.app.util.spf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,13 +68,11 @@ fun TrustedContactsDialog(
     onChanged: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    val spfGlobal = remember { spf.Global(ctx) }
 
     var hasContactsPerm by remember { mutableStateOf(Permission.contacts.check(ctx)) }
     var trustedList by remember { mutableStateOf(TrustedContactsStore.list(ctx)) }
     var phoneContacts by remember { mutableStateOf<List<TrustedContact>>(emptyList()) }
     var query by remember { mutableStateOf("") }
-    var popupTimerSec by remember { mutableIntStateOf(spfGlobal.popupAutoHideSeconds) }
 
     LaunchedEffect(hasContactsPerm) {
         if (hasContactsPerm) {
@@ -102,14 +96,6 @@ fun TrustedContactsDialog(
             }
         }
     }
-
-    val timerOptions = listOf(
-        0 to AppUiLang.t("Always", "हमेशा"),
-        15 to "15s",
-        30 to "30s",
-        60 to "1m",
-        120 to "2m",
-    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -146,65 +132,6 @@ fun TrustedContactsDialog(
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, contentDescription = "Close", tint = ScamColors.TextSecondary)
-                }
-            }
-
-            // Popup Auto-Hide Timer Selector
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(ScamColors.SurfaceCard)
-                    .border(1.dp, ScamColors.BorderSubtle, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Filled.Timer, contentDescription = null, tint = ScamColors.MonoAccent, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = AppUiLang.t("Auto-hide popup timer", "पॉपअप ऑटो-हाइड टाइमर"),
-                        color = ScamColors.TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Text(
-                    text = AppUiLang.t(
-                        "Minimizes the popup to a small side button after the timer (never hides Red fraud alerts).",
-                        "टाइम पूरा होने पर पॉपअप छोटे बटन में बदल जाएगा (Red अलर्ट कभी नहीं छिपेगा)।"
-                    ),
-                    color = ScamColors.TextSecondary,
-                    fontSize = 11.sp
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(timerOptions) { (sec, label) ->
-                        val selected = popupTimerSec == sec
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) ScamColors.MonoAccent else ScamColors.SurfaceElevated)
-                                .border(
-                                    1.dp,
-                                    if (selected) ScamColors.MonoAccent else ScamColors.BorderSubtle,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    popupTimerSec = sec
-                                    spfGlobal.popupAutoHideSeconds = sec
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) ScamColors.OnMonoAccent else ScamColors.TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
                 }
             }
 

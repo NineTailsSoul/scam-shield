@@ -52,7 +52,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,7 +78,6 @@ import com.scamshield.app.service.ai.ScamRiskLevel
 import com.scamshield.app.service.audio.AudioTestState
 import com.scamshield.app.util.Permission
 import com.scamshield.app.util.spf
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,9 +132,6 @@ object CallOverlayManager {
     private val currentLanguage = MutableStateFlow("English / Hindi / Hinglish")
     val currentLanguageFlow: StateFlow<String> = currentLanguage.asStateFlow()
 
-    private val autoHideSeconds = MutableStateFlow(0)
-    val autoHideSecondsFlow: StateFlow<Int> = autoHideSeconds.asStateFlow()
-
     @SuppressLint("ClickableViewAccessibility")
     fun show(ctx: Context, number: String, mode: OverlayMode) {
         if (!Permission.showOverlay.check(ctx)) return
@@ -146,7 +141,6 @@ object CallOverlayManager {
         callerNumber.value = number.ifBlank { "Unknown caller" }
         overlayMode.value = mode
         currentLanguage.value = spfGlobal.aiLanguage
-        autoHideSeconds.value = spfGlobal.popupAutoHideSeconds
         hasUserDragged = false
 
         if (composeView != null) {
@@ -322,10 +316,8 @@ private fun CallPopupOverlayContent(
     val mode by CallOverlayManager.overlayModeFlow.collectAsState()
     val number by CallOverlayManager.callerNumberFlow.collectAsState()
     val activeLang by CallOverlayManager.currentLanguageFlow.collectAsState()
-    val timerTotalSec by CallOverlayManager.autoHideSecondsFlow.collectAsState()
     val assessment by ScamAnalyzerState.assessment.collectAsState()
     var minimized by remember { mutableStateOf(false) }
-    var remainingSec by remember { mutableIntStateOf(0) }
 
     if (mode == OverlayMode.HIDDEN) return
 
@@ -348,26 +340,6 @@ private fun CallPopupOverlayContent(
         onCompactStateChanged(isCompact)
     }
 
-    // Popup auto-hide countdown (never hides HIGH fraud alerts)
-    LaunchedEffect(mode, minimized, timerTotalSec, assessment.risk) {
-        if (timerTotalSec <= 0 || isCompact || mode == OverlayMode.PAUSED ||
-            (mode == OverlayMode.LIVE_AI && assessment.risk == ScamRiskLevel.HIGH)
-        ) {
-            remainingSec = 0
-            return@LaunchedEffect
-        }
-        remainingSec = timerTotalSec
-        while (remainingSec > 0) {
-            delay(1000L)
-            remainingSec -= 1
-        }
-        if (mode == OverlayMode.PROMPT_PROTECT) {
-            onCollapseToEdge()
-        } else if (mode == OverlayMode.LIVE_AI && assessment.risk != ScamRiskLevel.HIGH) {
-            minimized = true
-        }
-    }
-
     val targetRiskColor = when {
         mode == OverlayMode.EDGE_PILL -> ScamColors.MonoAccent
         mode == OverlayMode.PROMPT_PROTECT -> ScamColors.MonoAccent
@@ -383,7 +355,7 @@ private fun CallPopupOverlayContent(
         ScamRiskLevel.LOW -> Icons.Filled.VerifiedUser to assessment.label
         ScamRiskLevel.DELIVERY -> Icons.Filled.LocalShipping to assessment.label
         ScamRiskLevel.HIGH -> Icons.Filled.Warning to assessment.label
-        ScamRiskLevel.UNKNOWN -> Icons.Filled.CloudOff to assessment.label
+        ScamRiskLevel.UNKNOWN -> (if (assessment.isConnected) Icons.Filled.Shield else Icons.Filled.CloudOff) to assessment.label
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "livePulse")
@@ -500,7 +472,7 @@ private fun CallPopupOverlayContent(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (remainingSec > 0) "$number · ${remainingSec}s" else number,
+                        text = number,
                         color = ScamColors.TextSecondary,
                         fontSize = 11.sp
                     )

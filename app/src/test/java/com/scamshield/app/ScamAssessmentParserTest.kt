@@ -18,8 +18,21 @@ class ScamAssessmentParserTest {
             isConnected = false
         )
         assertEquals(ScamRiskLevel.UNKNOWN, result.risk)
+        assertEquals("Cannot hear / No internet", result.label)
         assertEquals("", result.questionToAsk)
         assertNull(result.warningBanner)
+    }
+
+    @Test
+    fun `connected unknown state displays Listening instead of offline error`() {
+        val result = ScamAssessmentParser.parse(
+            riskRaw = "unknown",
+            reasonRaw = "Listening to call...",
+            questionRaw = "",
+            isConnected = true
+        )
+        assertEquals(ScamRiskLevel.UNKNOWN, result.risk)
+        assertEquals("Listening...", result.label)
     }
 
     @Test
