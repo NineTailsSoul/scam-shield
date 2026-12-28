@@ -1,159 +1,60 @@
-# SpamBlocker
-Android Call/SMS blocker. (Android 10+)
-
-<p>
-  <img src="https://github.com/aj3423/SpamBlocker/assets/4710875/9d44afe7-2524-4b34-8bf3-ba285200bb5c" alt="SpamBlocker" height="90" />
-
-  <a href="https://play.google.com/store/apps/details?id=spam.blocker.googleplay">
-    <img src="https://github.com/user-attachments/assets/f7fcdef2-8df1-40c8-bbaa-e95d1b3a753f" alt="Get it on Google Play" height="60" />
-  </a>
-  <a href="https://f-droid.org/packages/spam.blocker">
-    <img src="https://github.com/user-attachments/assets/8757c78c-b0d5-4b8a-9adb-934d8a758e9e" alt="Get it on F-Droid" height="60" />
-  </a>
-  <a href="https://github.com/ImranR98/Obtainium"> 
-    <img src="https://github.com/user-attachments/assets/4231e383-a52a-4f10-bb64-a59480a8ee68" alt="Get it on Obtainium" height="61" />
-  </a>
-  <a href="https://github.com/aj3423/SpamBlocker/releases/latest"> 
-    <img src="https://github.com/user-attachments/assets/1e9e805b-6123-4fc2-a73f-0f00ba5ce697" alt="Get it on Github" height="60" />
-  </a>
-
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/scam_logo_dark.png" width="128" alt="Scam Shield Logo" />
 </p>
 
-> [!NOTE]
-> There are unknown forks on Google play, this one is published under "atvari"
+<h1 align="center">Scam Shield</h1>
 
-Table of Contents
-=================
-   * [Screenshots](#screenshots)
-   * [How it works](#how-it-works)
-   * [Features](#features)
-   * [Limitations](#limitations)
-   * [FAQ](#faq)
-   * [Permissions](#permissions)
-   * [Privacy](#privacy)
-   * [Language Support](#language-support)
-   * [Contribution Wanted](#contribution-wanted)
-   * [Some ideas](#some-ideas)
-   * [Donate](#donate-)
+<p align="center">
+  Real-time AI phone call fraud protection for Android (Hindi, English &amp; Hinglish).
+</p>
 
-# Screenshots
-| History | Settings | Notification |
-|----|----|----|
-| <img src="https://github.com/user-attachments/assets/abfac64c-83e8-445b-b92a-8826e87156ed" width="200" height="400"> | <img src="https://github.com/user-attachments/assets/17a927a3-7d18-486b-b43e-943e22fc55b7" width="200" height="400"> | <img src="https://github.com/user-attachments/assets/70cb5537-1b29-49e8-be0e-47d362ae3ebc" width="200" height="400"> |
+---
 
-# How it works
-It works without replacing your call/SMS app. You can kill the app after setup, it doesn't need to stay running in the background.
+## How It Works
+1. **Incoming Call:** Identifies spam/blocked numbers using built-in call screening and Caller ID.
+2. **Active Call Protection:** Starts live call listening automatically on pickup (or asks via floating overlay). Enables speakerphone unless **Root Mode** is active.
+3. **Live AI Fraud Check:** Streams call audio in real time via **Firebase AI Logic (Gemini Live API)** without saving any audio or transcripts.
+4. **Clear Color Alerts & Verification:**
+   - **Normal / Safe (`No scam signs yet`):** No scam pattern detected yet.
+   - **Orange (`Delivery / Service`):** Caller sounds like a parcel, food, cab, or service agent.
+   - **Red (`Likely fraud`):** Detects OTP, PIN, KYC threat, digital arrest, lottery, or UPI collect scams — locks Red for the rest of the call and always displays **"Do not share OTP, PIN or password."**
+   - **Grey (`Cannot hear / No internet`):** Audio cannot be heard or AI cannot be reached.
+5. **Ask Them This:** Suggests one verification question to test the caller without proving they are safe.
+6. **Manual Control Only:** Large **Cut Call** button (never hangs up on its own) and **Stop AI** to pause listening mid-call.
+7. **After the Call:** One-tap **Report** (hashed phone number via Firestore, requiring 3+ community reports) and local **Block**.
 
-## 📞 For call: <br>
-  It's a Caller ID app.
+---
 
-## 💬 For SMS:
+## Key Features
+- **Hindi, English & Hinglish AI:** Switch AI response language anytime mid-call (`EN` / `हिं` / `Mix`) or switch app UI to Hindi.
+- **Trusted Contacts:** Choose saved contacts (with photo, name, and number) whose calls stay clean with just a movable side **`AI`** button you can tap mid-call if suspicious.
+- **Theme Adaptive UI:** Supports **System (Automatic)**, **Light (Warm Paper)**, and **Dark (Monochrome)** themes, plus adaptive launcher and in-app logos.
+- **Cyber Help:** One-tap **1930** National Cybercrime Helpline dialer and direct link to `cybercrime.gov.in`.
+- **Root Mode (Optional):** Attempts internal call capture (`VOICE_DOWNLINK` / `VOICE_CALL`) without speakerphone when root (`su`) is granted, falling back cleanly if blocked by ROM.
 
-  The app takes over SMS notifications, you need to disable notifications from the SMS app to avoid duplicates. 
-   
-  |  App | Send/Receive SMS | Show Notifications |Message Logs | The Point |
-  |---|--- |---| --- | --- |
-  | SpamBlocker |  ❌ | ✅️ Takes over notifications | Received messages only, no sent messages | Avoid interruptions |
-  | SMS apps  |  ✅️ | ❌ Must be manually disabled | All messages<br>([remain undeleted, including spam texts](https://github.com/aj3423/SpamBlocker/issues/647)) | Messaging |
-  
-#### SMS Screening provider mode:
-    
-  Similar to call screening, the app can work as a service. The SMS app asks it to check messages in real time, this app simply replies "block" or "allow". It only works with SMS apps that support this [SMS screening protocol](https://github.com/aj3423/SpamBlocker/wiki/SMS-Screening-protocol). Currently, this is not supported by any SMS app :)
+---
 
-# Features:
+## Privacy Guarantees
+- Call audio and transcripts are **never saved** on your phone, in Firebase, or in logs.
+- AI audio output is **never played** into the call.
+- Reported numbers are **SHA-256 hashed** before saving to Firestore, protected by Anonymous Auth and Firebase App Check.
 
-| Filter                        | It checks                                                                                                                                                                                      |
-|-------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Contacts                      | From a contact?                                                                                                                                                                                |
-| Contact Group                 | From a contact group?                                                                                                                                                                          |
-| Contact Prefix                | Matches prefix of an existing contact? Use case: save one clinic number `xxxx22` to allow its full range `xxxx11`-`xxxx99`                                                                     |
-| STIR/SHAKEN                   | Fails STIR/SHAKEN attestation?                                                                                                                                                                 |
-| Repeated Calls                | Multiple calls from the same number in a short while?                                                                                                                                          |
-| Dialed Number                 | Have you dialed the number?                                                                                                                                                                    |
-| Answered Number               | Allow previously answered numbers                                                                                                                                                              |
-| Emergency                     | Allow calls for a while after dialing an emergency number(e.g. 911)                                                                                                                                      |
-| Push Alert                    | Allow calls after receiving notifications from other apps, e.g.: "Your order has been taken by driver ...", the driver may then contact you.                                                   | 
-| SMS Alert                     | Allow calls after receiving SMS messages like: "[From ...] We are calling to inform ..., please feel free to answer."                                                                          | 
-| SMS Bomb                      | Block continuous OTP message floods                                                                                                                                                            |
-| Recent Apps                   | Allow calls if some apps have been used recently.<br>Use case:<br>&emsp; You ordered Pizza online and soon they call you to refund.                                                            |
-| Meeting Mode                  | Decline calls during online video meetings.                                                                                                                                                    |
-| Off Time                      | A time period that always allows calls, usually no spams at night.                                                                                                                             |
-| Spam Database                 | Block numbers in the spam database. Any downloadable spam databases can be integrated, such as the [FTC-DNC registry](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data). |
-| Local AI Training             | Train your own spam SMS filter |
-| Schedule & Calendar           | Auto adjust rules based on time schedule and calendar events                                                                                                                                   |
-| Geolocation & Carrier         | Block numbers based on geolocation or carrier name                                                                                                                                             | 
-| Instant Query                 | Check the incoming number online in real time, querying multiple API endpoints simultaneously, such as the [PhoneBlock](https://phoneblock.net/).                                              |
-| Report Spam                   | Automatically or manually report the number to build our crowd-sourced databases, protecting others and yourself.                                                                              |
-| Regex<br>(regular expression) | Check the [Wiki](https://github.com/aj3423/SpamBlocker/wiki/Regex-Workflow-Templates) for examples.                                                                                            |
+---
 
-# Limitations 
-- Auto clear SMS: [No plan](https://github.com/aj3423/SpamBlocker/issues/647)
-- RCS support: [No plan](https://github.com/aj3423/SpamBlocker/issues/308#issuecomment-2692269430)
-- Android 9- support: [No plan](https://github.com/aj3423/SpamBlocker/issues/38)
+## Permissions Used
+| Permission | Purpose |
+|---|---|
+| `READ_PHONE_STATE` / `READ_CALL_LOG` | Detect call ringing, pickup, hang-up, and caller number |
+| `ANSWER_PHONE_CALLS` / Call Screening | Screen incoming spam calls and power the manual **Cut Call** button |
+| `RECORD_AUDIO` | Listen during protected calls only (never saved) |
+| `MODIFY_AUDIO_SETTINGS` | Turn speakerphone on/off for non-root call listening |
+| `SYSTEM_ALERT_WINDOW` | Show the movable floating Scam Shield popup and mid-call **`AI`** pill |
+| `READ_CONTACTS` | Show contact names and pick **Trusted Contacts** with photos |
+| `INTERNET` | Connect to Firebase AI Logic, App Check, Anonymous Auth, and Firestore |
 
-# FAQ
- - [How the "Priority" works](https://github.com/aj3423/SpamBlocker/issues/166)
- - [Material UI](https://github.com/aj3423/SpamBlocker/issues/684)
- - [It stops working after being killed](https://github.com/aj3423/SpamBlocker/issues/100)
- - [Android 16+ always shows a "missed call" notification for silenced calls](https://issuetracker.google.com/issues/474398435)
+---
 
-
-# Permissions 
-
-| Permission (all optional)            | Why                                                                    |
-|--------------------------------------|------------------------------------------------------------------------|
-| INTERNET                             | For database downloading / instant query / number reporting            | 
-| ANSWER_PHONE_CALLS                   | Reject, answer and hang-up calls                                       |
-| POST_NOTIFICATIONS                   | Show notifications                                                     |
-| READ_CONTACTS                        | Match contacts                                                         |
-| RECEIVE_SMS / RECEIVE_MMS            | For SMS notification screening                                         |
-| SEND_SMS                             | For auto replying to blocked contacts                                  |
-| READ_CALL_LOG                        | For allowing repeated calls                                            |
-| READ_SMS                             | For training local AI                                                  |
-| READ_CALENDAR                        | For dynamically adjusting rules based on calendar events               |
-| PACKAGE_USAGE_STATS                  | For feature: Recent Apps (check whether an app has been used recently) |
-| READ_PHONE_STATE                     | For BlockMode: Answer+Hang-up (monitor ringing state)                  |
-| READ_PHONE_NUMBERS                   | For displaying phone numbers on SIM picker                             |
-| REQUEST_IGNORE_BATTERY_OPTIMIZATIONS | For it to keep working after being swiped and killed                   |
-| NOTIFICATION_ACCESS                  | For feature: Push Alert (receiving notifications from other apps)      |
-| WRITE_SETTINGS                       | For customizing call ringtone                                          | 
-| READ_LOG                             | For reporting bugs with logcat messages                                |   
-| SYSTEM_ALERT_WINDOW                  | For the caller ID floating window                                      |   
-| SCHEDULE_EXACT_ALARM                 | For repeating important notifications                                  |   
-
-# Privacy
- - For offline features
-
-   No data collection.
-
- - For online features:
-
-   The API server will see your:
-
-     - IP address
-     - TLS and TCP fingerprints (which would reveal your Android OS)
-     - The reported number(including your country code)
-
-   Nothing else.
-
- - [Reproducible](https://f-droid.org/docs/Reproducible_Builds/) apk
- - Apk signing signature:
-
-    `apksigner verify --print-certs SpamBlocker.apk`
-    > 7b1ce727856f3427eab1fadfad6c9730cd4e6ba201661547f009206377dffb58
-
-# Language support
-
-Languages are translated using AI, PRs for corrections are welcome.
-
-# Contribution Wanted
- - Both manual and AI-assisted improvements are welcome.
-
-# Some ideas
- - [A decentralized database](https://github.com/aj3423/SpamBlocker/issues/340)
-  
-(new ideas are welcome)
-
-# Donate 🤑
-
-https://aj3423.github.io/donate
+## Credits & License
+- **Created by:** Aryan ([@NineTailsSoul](https://github.com/NineTailsSoul))
+- **Core Base:** Built on [SpamBlocker](https://github.com/aj3423/SpamBlocker) (`Copyright (c) 2024 aj3423`)
+- **License:** [MIT License](LICENSE)
