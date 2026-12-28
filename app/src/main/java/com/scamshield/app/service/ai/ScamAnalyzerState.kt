@@ -180,6 +180,30 @@ object ScamAnalyzerState {
             return
         }
 
+        // Ignore brief "unknown" / "incomplete utterance" results when already connected with an active verdict.
+        if (
+            current.isConnected &&
+            newAssessment.isConnected &&
+            current.risk != ScamRiskLevel.UNKNOWN &&
+            newAssessment.risk == ScamRiskLevel.UNKNOWN
+        ) {
+            return
+        }
+
+        // If still in initial UNKNOWN listening state, replace cryptic "Incomplete utterance" phrasing cleanly.
+        if (
+            current.isConnected &&
+            newAssessment.isConnected &&
+            current.risk == ScamRiskLevel.UNKNOWN &&
+            newAssessment.risk == ScamRiskLevel.UNKNOWN &&
+            (newAssessment.reason.contains("incomplete", ignoreCase = true) ||
+                newAssessment.reason.contains("utterance", ignoreCase = true) ||
+                newAssessment.reason.contains("अधूरा"))
+        ) {
+            _assessment.value = current.copy(reason = "Listening to call...")
+            return
+        }
+
         lastReasonChangeMillis = now
         lastQuestionChangeMillis = now
         _assessment.value = newAssessment

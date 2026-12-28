@@ -137,6 +137,13 @@ class ScamAssessmentParserTest {
         assertEquals("Hang up immediately", ScamAnalyzerState.assessment.value.questionToAsk)
         assertEquals(1, ScamAnalyzerState.assessment.value.fraudSignals)
 
+        // Connected "Incomplete utterance" (UNKNOWN) must never erase an active verdict
+        ScamAnalyzerState.update(
+            ScamAssessmentParser.parse("unknown", "Incomplete utterance", "", isConnected = true)
+        )
+        assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+        assertEquals("Hang up immediately", ScamAnalyzerState.assessment.value.questionToAsk)
+
         ScamAnalyzerState.nowMillis = { System.currentTimeMillis() }
         ScamAnalyzerState.reset()
     }

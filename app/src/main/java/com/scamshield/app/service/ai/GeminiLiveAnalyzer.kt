@@ -63,6 +63,12 @@ class GeminiLiveAnalyzer {
     private var lastToolCallMillis = 0L
 
     @Volatile
+    private var lastSpeechMillis = 0L
+
+    @Volatile
+    private var speechWindowStartMillis = 0L
+
+    @Volatile
     private var generation = 0L
 
     @Volatile
@@ -71,7 +77,10 @@ class GeminiLiveAnalyzer {
     companion object {
         const val LIVE_MODEL_NAME = "gemini-4-live"
         private const val TOOL_NAME = "report_scam_assessment"
-        private const val TURN_FLUSH_INTERVAL_MS = 4000L
+        private const val SPEECH_POLL_MS = 400L
+        private const val PAUSE_AFTER_SPEECH_MS = 850L
+        private const val MAX_SPEECH_WINDOW_MS = 5500L
+        private const val SPEECH_PEAK_THRESHOLD = 220
     }
 
     private val reportTool = FunctionDeclaration(
@@ -102,7 +111,7 @@ class GeminiLiveAnalyzer {
                - Police, CBI, Customs, FedEx, or "digital arrest" threat
                - Remote screen-share apps (AnyDesk, TeamViewer, RustDesk) or UPI collect/QR payment
             6. DELIVERY: Use risk="delivery" ONLY if NO fraud signs exist AND the caller clearly states an active parcel, food, cab, or technician delivery (do not confuse similar words like "tomato" unless they actually say they are delivering an order). If a delivery caller asks for bank OTP, PIN, or UPI money/fee, immediately mark risk="high".
-            7. Always call `$TOOL_NAME` fast for every new statement (`reason` <= 12 words, fresh `question_to_ask` <= 10 words). Language: $languageHint.
+            7. Never output "Incomplete utterance" on short greetings or pauses; evaluate the meaning heard so far (use risk="low" if benign). Always call `$TOOL_NAME` fast (`reason` <= 12 words, fresh `question_to_ask` <= 10 words). Language: $languageHint.
         """.trimIndent()
     }
 
@@ -121,6 +130,8 @@ class GeminiLiveAnalyzer {
         isRunning = true
         hasNewAudioSinceLastEval = false
         lastToolCallMillis = 0L
+        lastSpeechMillis = 0L
+        speechWindowStartMillis = 0L
 
         if (!preserveState) {
             ScamAnalyzerState.update(
@@ -255,18 +266,24 @@ class GeminiLiveAnalyzer {
                     }
                 }
 
-                // Periodically flush audio turn (like v0.4-working) so Gemini continuously evaluates every sentence
+                // Speech-pause aware turn flushing: waits ~0.85s after caller stops speaking (or 5.5s max)
                 nudgeJob = launch(Dispatchers.IO) {
                     while (isActive && isRunning && myGen == generation) {
-                        delay(TURN_FLUSH_INTERVAL_MS)
-                        val elapsedSinceTool = System.currentTimeMillis() - lastToolCallMillis
-                        if (isRunning && myGen == generation && hasNewAudioSinceLastEval && elapsedSinceTool >= 3500L) {
-                            hasNewAudioSinceLastEval = false
-                            try {
-                                activeSession.sendStopActivityRealtime()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
+                        delay(SPEECH_POLL_MS)
+                        if (isRunning && myGen == generation && hasNewAudioSinceLastEval) {
+                            val now = System.currentTimeMillis()
+                            val sinceSpeech = now - lastSpeechMillis
+                            val speechSpan = if (speechWindowStartMillis > 0L) now - speechWindowStartMillis else 0L
+                            val elapsedSinceTool = now - lastToolCallMillis
+                            if (elapsedSinceTool >= 2800L && (sinceSpeech >= PAUSE_AFTER_SPEECH_MS || speechSpan >= MAX_SPEECH_WINDOW_MS)) {
+                                hasNewAudioSinceLastEval = false
+                                speechWindowStartMillis = 0L
+                                try {
+                                    activeSession.sendStopActivityRealtime()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
                             }
                         }
                     }
@@ -352,7 +369,24 @@ class GeminiLiveAnalyzer {
 
     fun sendAudioChunk(scope: CoroutineScope, buffer: ByteArray, length: Int) {
         if (!isRunning || session == null || length <= 0) return
-        hasNewAudioSinceLastEval = true
+        var peak = 0
+        var i = 0
+        while (i + 1 < length) {
+            val lo = buffer[i].toInt() and 0xFF
+            val hi = buffer[i + 1].toInt() shl 8
+            val sample = (hi or lo).toShort().toInt()
+            val absVal = if (sample < 0) -sample else sample
+            if (absVal > peak) peak = absVal
+            i += 8
+        }
+        if (peak >= SPEECH_PEAK_THRESHOLD) {
+            val now = System.currentTimeMillis()
+            lastSpeechMillis = now
+            if (speechWindowStartMillis == 0L) {
+                speechWindowStartMillis = now
+            }
+            hasNewAudioSinceLastEval = true
+        }
         audioChannel?.trySend(buffer.copyOf(length))
     }
 
@@ -377,6 +411,8 @@ class GeminiLiveAnalyzer {
         isRunning = false
         activeLanguage = ""
         hasNewAudioSinceLastEval = false
+        lastSpeechMillis = 0L
+        speechWindowStartMillis = 0L
         audioChannel?.close()
         audioChannel = null
         nudgeJob?.cancel()
