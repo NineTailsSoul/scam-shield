@@ -49,17 +49,21 @@ fun OnboardingScreen(onContinue: () -> Unit) {
     var callScreenOk by remember { mutableStateOf(Permission.callScreening.check(ctx)) }
     var micOk by remember { mutableStateOf(Permission.recordAudio.check(ctx)) }
     var phoneOk by remember { mutableStateOf(Permission.phoneState.check(ctx)) }
+    var callLogOk by remember { mutableStateOf(Permission.callLog.check(ctx)) }
     var answerOk by remember { mutableStateOf(Permission.answerCalls.check(ctx)) }
     var overlayOk by remember { mutableStateOf(Permission.showOverlay.check(ctx)) }
-    var a11yOk by remember { mutableStateOf(CallAccessibilityService.isEnabled(ctx)) }
+    var a11yEnabled by remember { mutableStateOf(CallAccessibilityService.isEnabled(ctx)) }
+    var a11yRunning by remember { mutableStateOf(CallAccessibilityService.isRunning(ctx)) }
 
     LifecycleResumeEffect(Unit) {
         callScreenOk = Permission.callScreening.check(ctx).also { Permission.callScreening.isGranted = it }
         micOk = Permission.recordAudio.check(ctx).also { Permission.recordAudio.isGranted = it }
         phoneOk = Permission.phoneState.check(ctx).also { Permission.phoneState.isGranted = it }
+        callLogOk = Permission.callLog.check(ctx).also { Permission.callLog.isGranted = it }
         answerOk = Permission.answerCalls.check(ctx).also { Permission.answerCalls.isGranted = it }
         overlayOk = Permission.showOverlay.check(ctx).also { Permission.showOverlay.isGranted = it }
-        a11yOk = CallAccessibilityService.isEnabled(ctx)
+        a11yEnabled = CallAccessibilityService.isEnabled(ctx)
+        a11yRunning = CallAccessibilityService.isRunning(ctx)
         onPauseOrDispose {}
     }
 
@@ -128,6 +132,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
                         PermissionWrapper(Permission.callScreening),
                         PermissionWrapper(Permission.recordAudio),
                         PermissionWrapper(Permission.phoneState),
+                        PermissionWrapper(Permission.callLog),
                         PermissionWrapper(Permission.answerCalls),
                         PermissionWrapper(Permission.showOverlay),
                     )
@@ -135,6 +140,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
                     callScreenOk = Permission.callScreening.check(ctx)
                     micOk = Permission.recordAudio.check(ctx)
                     phoneOk = Permission.phoneState.check(ctx)
+                    callLogOk = Permission.callLog.check(ctx)
                     answerOk = Permission.answerCalls.check(ctx)
                     overlayOk = Permission.showOverlay.check(ctx)
                 }
@@ -176,18 +182,20 @@ fun OnboardingScreen(onContinue: () -> Unit) {
         )
 
         PermissionItemCard(
-            title = "3. Phone State & Cut Call",
-            description = "Knows when you pick up or hang up, and lets the Cut Call button work.",
-            granted = phoneOk && answerOk,
+            title = "3. Phone State, Call Log & Cut Call",
+            description = "Reads caller number, detects pickup/hangup, and lets Cut Call work.",
+            granted = phoneOk && callLogOk && answerOk,
             onGrant = {
                 G.permissionChain.ask(
                     ctx,
                     listOf(
                         PermissionWrapper(Permission.phoneState),
+                        PermissionWrapper(Permission.callLog),
                         PermissionWrapper(Permission.answerCalls),
                     )
                 ) {
                     phoneOk = Permission.phoneState.check(ctx)
+                    callLogOk = Permission.callLog.check(ctx)
                     answerOk = Permission.answerCalls.check(ctx)
                 }
             }
@@ -206,8 +214,12 @@ fun OnboardingScreen(onContinue: () -> Unit) {
 
         PermissionItemCard(
             title = "5. Accessibility Service",
-            description = "Allows mic protection to start automatically during a call without root.",
-            granted = a11yOk,
+            description = if (a11yEnabled && !a11yRunning) {
+                "Toggled ON, but phone OS is not running it. Turn Accessibility OFF then ON (and enable Autostart on Xiaomi/MIUI)."
+            } else {
+                "Allows mic protection to start automatically during a call without root."
+            },
+            granted = a11yRunning,
             onGrant = {
                 ctx.startActivity(
                     Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {

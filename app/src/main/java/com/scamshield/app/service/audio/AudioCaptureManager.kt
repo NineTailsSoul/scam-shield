@@ -29,11 +29,14 @@ class AudioCaptureManager {
     @Volatile
     var onFallbackToSpeaker: (() -> Unit)? = null
 
+    @Volatile
+    var onMicSilenced: (() -> Unit)? = null
+
     companion object {
         const val SAMPLE_RATE = 16000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        private const val SILENT_FRAMES_THRESHOLD = 75
+        private const val SILENT_FRAMES_THRESHOLD = 20
 
         fun isRootAvailable(): Boolean {
             return try {
@@ -63,12 +66,15 @@ class AudioCaptureManager {
                 AudioSourceMode.AUTO -> listOf(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
                     MediaRecorder.AudioSource.UNPROCESSED to "UNPROCESSED",
+                    MediaRecorder.AudioSource.MIC to "MIC",
                 )
                 AudioSourceMode.VOICE_RECOGNITION -> listOf(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
+                    MediaRecorder.AudioSource.MIC to "MIC",
                 )
                 AudioSourceMode.UNPROCESSED -> listOf(
                     MediaRecorder.AudioSource.UNPROCESSED to "UNPROCESSED",
+                    MediaRecorder.AudioSource.MIC to "MIC",
                 )
             }
 
@@ -131,6 +137,9 @@ class AudioCaptureManager {
         val shortBuffer = ShortArray(chunkBytes / 2)
         val byteBuffer = ByteArray(chunkBytes)
         var consecutiveZeroFrames = 0
+        var frameCounter = 0
+        var lastClientSilenced = false
+        var silencedNotified = false
 
         return try {
             recorder.startRecording()
@@ -141,6 +150,15 @@ class AudioCaptureManager {
             while (captureJob?.isActive == true && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 val readCount = recorder.read(shortBuffer, 0, shortBuffer.size)
                 if (readCount <= 0) continue
+                frameCounter++
+
+                if (frameCounter % 5 == 1) {
+                    lastClientSilenced = try {
+                        recorder.activeRecordingConfiguration?.isClientSilenced == true
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
 
                 var sumSquares = 0.0
                 var maxAbs = 0
@@ -153,11 +171,24 @@ class AudioCaptureManager {
                     byteBuffer[i * 2 + 1] = ((sample shr 8) and 0xFF).toByte()
                 }
 
-                if (maxAbs == 0) {
+                if (maxAbs == 0 || lastClientSilenced) {
                     consecutiveZeroFrames++
-                    if (allowSilenceFallback && consecutiveZeroFrames >= SILENT_FRAMES_THRESHOLD) {
-                        AudioTestState.setStatusMessage("$label silent, trying next source")
+                    val shouldSwitch = allowSilenceFallback && (
+                        (lastClientSilenced && consecutiveZeroFrames >= 5) ||
+                            consecutiveZeroFrames >= SILENT_FRAMES_THRESHOLD
+                        )
+                    if (shouldSwitch) {
+                        AudioTestState.setStatusMessage("$label silenced, trying next source")
                         return true
+                    }
+                    if (!allowSilenceFallback && !silencedNotified && (
+                            (lastClientSilenced && consecutiveZeroFrames >= 10) ||
+                                consecutiveZeroFrames >= SILENT_FRAMES_THRESHOLD
+                            )
+                    ) {
+                        silencedNotified = true
+                        AudioTestState.setStatusMessage("Phone muted mic on $label during call")
+                        onMicSilenced?.invoke()
                     }
                 } else {
                     consecutiveZeroFrames = 0
@@ -167,7 +198,9 @@ class AudioCaptureManager {
                 val normalized = (rms / 8000f).coerceIn(0f, 1f)
                 AudioTestState.setSoundLevel(normalized)
 
-                onAudioChunk?.invoke(byteBuffer, readCount * 2)
+                if (!lastClientSilenced) {
+                    onAudioChunk?.invoke(byteBuffer, readCount * 2)
+                }
             }
             false
         } catch (_: Exception) {

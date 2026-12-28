@@ -164,6 +164,7 @@ class CallAudioService : Service() {
                 }
 
                 captureManager.onAudioChunk = null
+                captureManager.onMicSilenced = null
                 captureManager.onFallbackToSpeaker = {
                     enableSpeakerWithRetry()
                 }
@@ -193,6 +194,14 @@ class CallAudioService : Service() {
                 captureManager.onFallbackToSpeaker = {
                     enableSpeakerWithRetry()
                 }
+                captureManager.onMicSilenced = {
+                    val msg = if (!CallAccessibilityService.isRunning(this)) {
+                        "Phone muted call mic: turn Accessibility OFF->ON & Autostart ON"
+                    } else {
+                        "Phone blocked call mic on this device (speaker/ROM limit)"
+                    }
+                    ScamAnalyzerState.markDisconnected(msg)
+                }
                 captureManager.onAudioChunk = { bytes, len ->
                     geminiAnalyzer.sendAudioChunk(serviceScope, bytes, len)
                 }
@@ -201,6 +210,7 @@ class CallAudioService : Service() {
             ACTION_PAUSE_AI -> {
                 speakerRetryJob?.cancel()
                 captureManager.onAudioChunk = null
+                captureManager.onMicSilenced = null
                 captureManager.stop()
                 geminiAnalyzer.stop()
                 ScamAnalyzerState.markDisconnected("AI paused by you")
@@ -305,6 +315,7 @@ class CallAudioService : Service() {
 
         speakerRetryJob?.cancel()
         captureManager.onAudioChunk = null
+        captureManager.onMicSilenced = null
         captureManager.stop()
         geminiAnalyzer.stop()
         setSpeakerphone(false)
@@ -327,6 +338,7 @@ class CallAudioService : Service() {
         isServiceRunning = false
         speakerRetryJob?.cancel()
         captureManager.onAudioChunk = null
+        captureManager.onMicSilenced = null
         captureManager.stop()
         geminiAnalyzer.stop()
         setSpeakerphone(false)
