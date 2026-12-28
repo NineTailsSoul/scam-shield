@@ -71,7 +71,7 @@ class GeminiLiveAnalyzer {
     companion object {
         const val LIVE_MODEL_NAME = "gemini-4-live"
         private const val TOOL_NAME = "report_scam_assessment"
-        private const val TURN_FLUSH_INTERVAL_MS = 3000L
+        private const val TURN_FLUSH_INTERVAL_MS = 4000L
     }
 
     private val reportTool = FunctionDeclaration(
@@ -259,7 +259,8 @@ class GeminiLiveAnalyzer {
                 nudgeJob = launch(Dispatchers.IO) {
                     while (isActive && isRunning && myGen == generation) {
                         delay(TURN_FLUSH_INTERVAL_MS)
-                        if (isRunning && myGen == generation && hasNewAudioSinceLastEval) {
+                        val elapsedSinceTool = System.currentTimeMillis() - lastToolCallMillis
+                        if (isRunning && myGen == generation && hasNewAudioSinceLastEval && elapsedSinceTool >= 3500L) {
                             hasNewAudioSinceLastEval = false
                             try {
                                 activeSession.sendStopActivityRealtime()

@@ -84,6 +84,13 @@ object ScamAssessmentParser {
  * - Never persists audio or transcripts.
  */
 object ScamAnalyzerState {
+    private const val REASON_HOLD_MS = 5_000L
+    private const val QUESTION_HOLD_MS = 12_000L
+
+    internal var nowMillis: () -> Long = { System.currentTimeMillis() }
+    private var lastReasonChangeMillis = 0L
+    private var lastQuestionChangeMillis = 0L
+
     private val _assessment = MutableStateFlow(
         ScamAssessment(
             risk = ScamRiskLevel.UNKNOWN,
@@ -95,6 +102,7 @@ object ScamAnalyzerState {
 
     fun update(newAssessment: ScamAssessment) {
         val current = _assessment.value
+        val now = nowMillis()
 
         // When HIGH risk is already latched, never downgrade on this call.
         if (current.risk == ScamRiskLevel.HIGH && newAssessment.isConnected) {
@@ -105,6 +113,7 @@ object ScamAnalyzerState {
                 val updatedReason = if (alreadyNoted) {
                     current.reason
                 } else {
+                    lastReasonChangeMillis = now
                     "${current.reason} ($marker)".take(140)
                 }
                 _assessment.value = current.copy(
@@ -114,20 +123,31 @@ object ScamAnalyzerState {
                 return
             }
 
-            // Same HIGH topic repeated by periodic flush -> keep text & signal count stable.
-            if (isSameTopic(current.reason, newAssessment.reason)) {
+            // Hold HIGH reason/question steady for a few seconds so user can read clearly
+            if (isSameTopic(current.reason, newAssessment.reason) || (now - lastReasonChangeMillis) < REASON_HOLD_MS) {
                 return
             }
 
-            // Genuinely new fraud tactic heard -> raise signal count, update reason & question.
+            // Genuinely new fraud tactic heard after cooldown -> raise signal count and update reason
+            lastReasonChangeMillis = now
+            val nextQuestion = if (current.questionToAsk.isBlank() || (now - lastQuestionChangeMillis) >= QUESTION_HOLD_MS) {
+                if (newAssessment.questionToAsk.isNotBlank()) {
+                    lastQuestionChangeMillis = now
+                    newAssessment.questionToAsk
+                } else {
+                    current.questionToAsk
+                }
+            } else {
+                current.questionToAsk
+            }
             _assessment.value = newAssessment.copy(
                 fraudSignals = current.fraudSignals + 1,
-                questionToAsk = newAssessment.questionToAsk.ifBlank { current.questionToAsk },
+                questionToAsk = nextQuestion,
             )
             return
         }
 
-        // Within same risk level: always update reason; update "Ask them this" when topic changes (or if blank).
+        // Within same risk level: prevent reason & "Ask them this" from jumping every second.
         if (
             current.isConnected &&
             newAssessment.isConnected &&
@@ -135,18 +155,33 @@ object ScamAnalyzerState {
             current.risk != ScamRiskLevel.UNKNOWN
         ) {
             val topicChanged = !isSameTopic(current.reason, newAssessment.reason)
-            val nextQuestion = if (topicChanged || current.questionToAsk.isBlank()) {
-                newAssessment.questionToAsk.ifBlank { current.questionToAsk }
+            val canUpdateReason = current.reason.isBlank() ||
+                (topicChanged && (now - lastReasonChangeMillis) >= REASON_HOLD_MS)
+            val canUpdateQuestion = current.questionToAsk.isBlank() ||
+                (topicChanged && (now - lastQuestionChangeMillis) >= QUESTION_HOLD_MS)
+
+            val nextReason = if (canUpdateReason && newAssessment.reason.isNotBlank()) {
+                lastReasonChangeMillis = now
+                newAssessment.reason
+            } else {
+                current.reason
+            }
+            val nextQuestion = if (canUpdateQuestion && newAssessment.questionToAsk.isNotBlank()) {
+                lastQuestionChangeMillis = now
+                newAssessment.questionToAsk
             } else {
                 current.questionToAsk
             }
+
             _assessment.value = current.copy(
-                reason = newAssessment.reason.ifBlank { current.reason },
+                reason = nextReason,
                 questionToAsk = nextQuestion,
             )
             return
         }
 
+        lastReasonChangeMillis = now
+        lastQuestionChangeMillis = now
         _assessment.value = newAssessment
     }
 
@@ -168,6 +203,8 @@ object ScamAnalyzerState {
     }
 
     fun markDisconnected(reason: String = "No internet or AI connection lost") {
+        lastReasonChangeMillis = 0L
+        lastQuestionChangeMillis = 0L
         _assessment.value = ScamAssessment(
             risk = ScamRiskLevel.UNKNOWN,
             reason = reason,
@@ -178,6 +215,8 @@ object ScamAnalyzerState {
     }
 
     fun reset() {
+        lastReasonChangeMillis = 0L
+        lastQuestionChangeMillis = 0L
         _assessment.value = ScamAssessment(
             risk = ScamRiskLevel.UNKNOWN,
             reason = "Waiting for call",

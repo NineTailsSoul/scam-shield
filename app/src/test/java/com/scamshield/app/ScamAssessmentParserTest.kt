@@ -96,33 +96,48 @@ class ScamAssessmentParserTest {
     }
 
     @Test
-    fun `questionToAsk stays stable on same topic and updates on new topic`() {
+    fun `questionToAsk and reason stay readable during cooldown then update on new topic or risk change`() {
+        var fakeTime = 1_000L
+        ScamAnalyzerState.nowMillis = { fakeTime }
         ScamAnalyzerState.reset()
+
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("low", "Caller greeting user", "Ask their full name", isConnected = true)
         )
-        // Similar topic -> keep questionToAsk stable
+        // 1 second later -> even if paraphrased differently, stays steady so user can read it
+        fakeTime += 1_000L
         ScamAnalyzerState.update(
-            ScamAssessmentParser.parse("low", "Greeting user politely", "Ask why they called today", isConnected = true)
+            ScamAssessmentParser.parse("low", "Normal friendly chat", "Ask why they called today", isConnected = true)
         )
         assertEquals("Ask their full name", ScamAnalyzerState.assessment.value.questionToAsk)
-        assertEquals("Greeting user politely", ScamAnalyzerState.assessment.value.reason)
+        assertEquals("Caller greeting user", ScamAnalyzerState.assessment.value.reason)
 
-        // New topic within LOW -> update questionToAsk to match new context
+        // After 13 seconds, a genuinely new topic within LOW updates cleanly
+        fakeTime += 13_000L
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("low", "Calling from SBI insurance office", "Ask which branch they work at", isConnected = true)
         )
         assertEquals("Ask which branch they work at", ScamAnalyzerState.assessment.value.questionToAsk)
         assertEquals("Calling from SBI insurance office", ScamAnalyzerState.assessment.value.reason)
 
+        // Risk upgrade to HIGH ALWAYS updates immediately (0s delay)
+        fakeTime += 500L
         ScamAnalyzerState.update(
             ScamAssessmentParser.parse("high", "Asking for bank OTP", "Hang up immediately", isConnected = true)
         )
+        assertEquals(ScamRiskLevel.HIGH, ScamAnalyzerState.assessment.value.risk)
+        assertEquals("Hang up immediately", ScamAnalyzerState.assessment.value.questionToAsk)
+        assertEquals(1, ScamAnalyzerState.assessment.value.fraudSignals)
+
+        // Rapid HIGH paraphrase 1s later stays stable
+        fakeTime += 1_000L
         ScamAnalyzerState.update(
-            ScamAssessmentParser.parse("high", "Still asking for OTP code", "Refuse to share code", isConnected = true)
+            ScamAssessmentParser.parse("high", "Demanding secret code now", "Refuse to share code", isConnected = true)
         )
         assertEquals("Hang up immediately", ScamAnalyzerState.assessment.value.questionToAsk)
         assertEquals(1, ScamAnalyzerState.assessment.value.fraudSignals)
+
+        ScamAnalyzerState.nowMillis = { System.currentTimeMillis() }
         ScamAnalyzerState.reset()
     }
 }
